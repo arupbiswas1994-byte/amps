@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AMPS feature audit — 37 of 45 live (2026-11-28)</title><meta name="description" content="Dated public audit of every AMPS feature: 37 live, 1 demo, 1 tested on simulator, 6 planned.">
+<link rel="canonical" href="https://amps.binihost.com/features-audit/"><meta property="og:title" content="AMPS feature audit — 37 of 45 live (2026-11-28)">
+<meta property="og:description" content="Dated public audit of every AMPS feature: 37 live, 1 demo, 1 tested on simulator, 6 planned."><meta property="og:image" content="https://amps.binihost.com/pitch/01.webp">
+<link rel="icon" type="image/svg+xml" href="/operator-logo.svg">
+<style>
+:root{--bg:#fff;--fg:#14202b;--mute:#5a6b7a;--line:#dfe6ec;--pri:#0078B4;--ok:#1d8a4e;--warn:#b26a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0f161d;--fg:#e6edf3;--mute:#9aabb9;--line:#24313d;--pri:#4fb0e8;--ok:#4fc983;--warn:#f0a840}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:24px 16px 64px}a{color:var(--pri)}
+nav{display:flex;gap:16px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.live{color:var(--ok)}.planned{color:var(--mute)}.demo,.sim{color:var(--warn)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px}.card b{font-size:20px;display:block}
+small,.mute{color:var(--mute)}.wrap{overflow-x:auto}
+</style></head><body>
+<nav><a href="/"><b>AMPS</b></a><a href="/pricing/">Pricing</a><a href="/features-audit/">Feature audit</a><a href="/deck/">Deck</a><a href="/#/features">Try the demo</a></nav>
+<main>
+<h1>Feature audit</h1>
+<p>Audited <b>2026-11-28</b> from the app's own feature list. Each row says how a stranger can check it on the public demo.</p>
+<div class="cards">
+<div class="card"><b class="live">37</b>Live: works on the demo against the running backend (sample data)</div>
+<div class="card"><b class="demo">1</b>Demo: shown on a generated sample set only</div>
+<div class="card"><b class="sim">1</b>Tested on simulator: field trial pending</div>
+<div class="card"><b class="planned">6</b>Planned: not built yet</div>
+</div>
+<h2>Every feature</h2><div class="wrap"><table><thead><tr><th>Area</th><th>Feature</th><th>What it does</th><th>Status</th><th>Check it</th></tr></thead><tbody>
+<tr><td>Assets &amp; QR</td><td><b>Asset register</b></td><td>Every asset with class, site, criticality, status and codal life; filter, search, CSV import.</td><td><span class="chip live">Live</span></td><td><a href="/#/assets">open</a></td></tr>
+<tr><td>Assets &amp; QR</td><td><b>Asset page</b></td><td>One page per asset: history, PM due, failures, drawings, sensor readings.</td><td><span class="chip live">Live</span></td><td><a href="/#/asset/CWD-CEN-PMP-01">open</a></td></tr>
+<tr><td>Assets &amp; QR</td><td><b>QR tags</b></td><td>Print a QR label per asset; a phone scan opens that asset's page, no login needed to read.</td><td><span class="chip live">Live</span></td><td><a href="/#/tags">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>Dashboard</b></td><td>First screen after sign-in: open job cards, today's log and PM due today, for the shift on duty.</td><td><span class="chip live">Live</span></td><td><a href="/#/">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>My day</b></td><td>PM due today, overdue PM, open job cards and open failures for the shift.</td><td><span class="chip live">Live</span></td><td><a href="/#/">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>PM planner</b></td><td>Monthly to 5-yearly plans per asset; last done is read from the log book.</td><td><span class="chip live">Live</span></td><td><a href="/#/planner">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>Maintenance board</b></td><td>PM due and overdue, ranked by criticality, with compliance figures.</td><td><span class="chip live">Live</span></td><td><a href="/#/pm">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>AI PM plan</b></td><td>A deterministic scheduler builds the plan; the model only explains it. A person accepts it.</td><td><span class="chip live">Live</span></td><td><a href="/#/planner?auto=1">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>Duty roster</b></td><td>Month matrix of staff and shifts (M, E, N, G, rest), with who is on shift right now.</td><td><span class="chip live">Live</span></td><td><a href="/#/roster">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>Criticality chart</b></td><td>PM due and overdue split by A, B and C criticality, so the A class is done first.</td><td><span class="chip live">Live</span></td><td><a href="/#/pm">open</a></td></tr>
+<tr><td>Maintenance / PM planner</td><td><b>Spares &amp; procurement</b></td><td>Spares stock and purchase letters.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>Failures &amp; analysis</td><td><b>Failures board</b></td><td>Open and closed failures per site; downtime worked out from failure to rectification.</td><td><span class="chip live">Live</span></td><td><a href="/#/failures">open</a></td></tr>
+<tr><td>Failures &amp; analysis</td><td><b>Seen before</b></td><td>Similar past failures for the same kind of asset, found by meaning, not keywords.</td><td><span class="chip live">Live</span></td><td><a href="/#/asset/CWD-CEN-PMP-01">open</a></td></tr>
+<tr><td>Failures &amp; analysis</td><td><b>Risk flag</b></td><td>Rule score per asset from repeat failures, breakdowns and lapsed PM.</td><td><span class="chip live">Live</span></td><td><a href="/#/">open</a></td></tr>
+<tr><td>Failures &amp; analysis</td><td><b>Find the fault</b></td><td>Seen before, drawings, rule checks and a likely-cause draft in one place (Modern look).</td><td><span class="chip live">Live</span></td><td><a href="/#/fault?asset=CWD-CEN-PMP-01">open</a></td></tr>
+<tr><td>Log book</td><td><b>Digital log book</b></td><td>Shift-wise entries: routine, failure, rectification, job card; grid entry pastes from Excel.</td><td><span class="chip live">Live</span></td><td><a href="/#/log">open</a></td></tr>
+<tr><td>Log book</td><td><b>Bulk history import</b></td><td>Load years of register history from CSV in one go.</td><td><span class="chip live">Live</span></td><td><a href="/#/log">open</a></td></tr>
+<tr><td>Job cards</td><td><b>Job cards</b></td><td>Issue a job card to an agency against a failure; track until rectified; print.</td><td><span class="chip live">Live</span></td><td><a href="/#/job-cards">open</a></td></tr>
+<tr><td>Checksheets &amp; SOPs</td><td><b>Checksheets</b></td><td>Printable maintenance checksheet formats per equipment type, pre-filled from the register.</td><td><span class="chip live">Live</span></td><td><a href="/#/checksheets">open</a></td></tr>
+<tr><td>Checksheets &amp; SOPs</td><td><b>SOPs</b></td><td>Standard operating procedures: numbered steps with cautions and hold points, safety &amp; PPE, tools, version and approval. Every checksheet has an SOP button; an in-charge approves before it is published.</td><td><span class="chip live">Live</span></td><td><a href="/#/sops">open</a></td></tr>
+<tr><td>Checksheets &amp; SOPs</td><td><b>SOP from a photo or voice</b></td><td>Photograph a manual page or speak the steps; Gemini drafts the SOP (steps, cautions, PPE, tools) into the editor. It stays a draft until an in-charge approves it.</td><td><span class="chip live">Live</span></td><td><a href="/#/sops">open</a></td></tr>
+<tr><td>Drawings &amp; manuals</td><td><b>Drawings register</b></td><td>Drawings linked to assets and sites, with a viewer. This demo shows a generated sample register (Modern look).</td><td><span class="chip demo">Demo</span></td><td><a href="/#/drawings">open</a></td></tr>
+<tr><td>Drawings &amp; manuals</td><td><b>Manuals</b></td><td>Equipment / OEM manuals (PDF or scans) tagged to a system, asset class or asset codes; open beside the assets they cover in the same viewer as drawings.</td><td><span class="chip live">Live</span></td><td><a href="/#/manuals">open</a></td></tr>
+<tr><td>Letters / correspondence</td><td><b>Letters register</b></td><td>Inward/outward letters filed against sites and assets (Modern look). No letters are loaded on this demo.</td><td><span class="chip live">Live</span></td><td><a href="/#/letters">open</a></td></tr>
+<tr><td>Letters / correspondence</td><td><b>AI letter draft</b></td><td>Drafts a reply or a request letter from the records; a person edits and sends it.</td><td><span class="chip live">Live</span></td><td><a href="/#/letters/draft">open</a></td></tr>
+<tr><td>Tenders / contracts reader</td><td><b>Tenders &amp; contracts reader</b></td><td>Reads a contract volume into clauses and obligations. Parked to keep the product on maintenance.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>IoT connect (ampsTalk)</td><td><b>IoT connect</b></td><td>Register a sensor, relay, PLC or meter against an asset; it posts readings with its own token.</td><td><span class="chip live">Live</span></td><td><a href="/#/iot">open</a></td></tr>
+<tr><td>IoT connect (ampsTalk)</td><td><b>Connect via Siemens S7</b></td><td>AMPS Edge gateway reads S7-1200/1500 tags over OPC UA (or S7comm), read-only, with store-and-forward; posts to IoT connect.</td><td><span class="chip sim">Tested on simulator</span></td><td><a href="/#/iot">open</a></td></tr>
+<tr><td>IoT connect (ampsTalk)</td><td><b>Auto failure on breach</b></td><td>A reading outside its band files a failure on that asset for the crew to confirm.</td><td><span class="chip live">Live</span></td><td><a href="/#/iot?asset=CWD-CEN-PMP-01">open</a></td></tr>
+<tr><td>Snap &amp; report</td><td><b>Snap &amp; report</b></td><td>Photo or voice (English, Bengali, Hindi) of a fault becomes a draft failure entry; a person confirms.</td><td><span class="chip live">Live</span></td><td><a href="/#/snap/CWD-CEN-PMP-01">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>Ask AMPS agent</b></td><td>Questions in plain words, answered from the live records with tool calls. Every action is a draft, a person confirms.</td><td><span class="chip live">Live</span></td><td><a href="/#/agent">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>L0 · Deterministic</b></td><td>Rules, SQL and thresholds: PM due, risk score, IoT bands. No model.</td><td><span class="chip live">Live</span></td><td><a href="/#ft-ai">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>L1 · Self-hosted embeddings</b></td><td>EmbeddingGemma semantic search on our own server ("Seen before"). Nothing leaves the site.</td><td><span class="chip live">Live</span></td><td><a href="/#ft-ai">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>L2 · Gemini agent</b></td><td>Gemini calling tools on the live records: Ask AMPS, Snap &amp; report, drafts.</td><td><span class="chip live">Live</span></td><td><a href="/#ft-ai">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>MCP server</b></td><td>The same six read-only tools for any agent (Antigravity, Claude and others).</td><td><span class="chip live">Live</span></td><td><a href="/#ft-mcp">open</a></td></tr>
+<tr><td>Agent / Ask AMPS + AI layers</td><td><b>L3 · Machine learning</b></td><td>BigQuery ML failure prediction and risk (cloud). Today the risk flag is the L0 rule score.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>Site Telegram group</td><td><b>One group per site</b></td><td>The site's Telegram group with the AMPS agent in it, both ways. Signed-in staff post a photo or a line and it becomes a draft log entry or Snap report; a person confirms every record.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>Site Telegram group</td><td><b>AMPS posts to the group</b></td><td>Shift handovers, failure alerts, PM due today and overdue A-class items, posted at the shift change.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>Site Telegram group</td><td><b>Ask in the group</b></td><td>Questions in the thread are answered read-only from the live records, and the thread is kept as site context for the agent.</td><td><span class="chip planned">Planned</span></td><td>—</td></tr>
+<tr><td>Sites</td><td><b>All sites</b></td><td>Every site at a glance, with its live counts.</td><td><span class="chip live">Live</span></td><td><a href="/#/sites">open</a></td></tr>
+<tr><td>Two looks + dark mode</td><td><b>Modern and Classic looks</b></td><td>Same menu in both: Dashboard, Operate, Assets &amp; plan, Documents, Guide. Switch from the account menu; the choice is remembered.</td><td><span class="chip live">Live</span></td><td>—</td></tr>
+<tr><td>Two looks + dark mode</td><td><b>Dark mode</b></td><td>Light/dark toggle in the Modern look; follows the system setting by default.</td><td><span class="chip live">Live</span></td><td>—</td></tr>
+<tr><td>Roles / login</td><td><b>Roles and line scope</b></td><td>Admin, in-charge, supervisor, technician and viewer; a user can be scoped to one line or site.</td><td><span class="chip live">Live</span></td><td><a href="/#/login">open</a></td></tr>
+<tr><td>Roles / login</td><td><b>Open-read or login-only</b></td><td>Reads can stay open for QR walk-up (as here), or a site can require login for everything.</td><td><span class="chip live">Live</span></td><td>—</td></tr>
+<tr><td>Phone use</td><td><b>Phone-first screens</b></td><td>Every screen works at phone width; scan a QR, log a fault, take a photo on site.</td><td><span class="chip live">Live</span></td><td><a href="/#/asset/CWD-CEN-PMP-01">open</a></td></tr>
+</tbody></table></div>
+<p class="mute">Sample data only on this site. Real operator data never appears here. The demo opens with one click ("Enter the demo").</p></main></body></html>

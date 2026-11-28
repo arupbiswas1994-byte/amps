@@ -24,10 +24,43 @@ engine = create_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
+# True once failure_embeddings has a pgvector column the database can rank on
+PGVECTOR = False
+
+
 def init_db():
     Base.metadata.create_all(engine)
     _migrate(engine)
+    _enable_pgvector(engine)
     _seed_checksheets(engine)
+
+
+def _enable_pgvector(engine):
+    """pgvector is the startup default: on a Postgres that ships the `vector`
+    extension (pgvector/pgvector:pg16 locally, Cloud SQL, AlloyDB) apply
+    app/sql/pgvector.sql — embedding column, sync trigger, backfill, HNSW. Rerun-safe.
+    Anywhere else (SQLite, plain postgres:16) "Seen before" ranks in Python."""
+    global PGVECTOR
+    if engine.dialect.name != "postgresql" or os.environ.get("AMPS_PGVECTOR", "1") == "0":
+        return
+    from pathlib import Path
+
+    from sqlalchemy import text
+    with engine.begin() as conn:
+        if not conn.execute(text(
+                "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'")).first():
+            return
+    try:
+        raw = engine.raw_connection()
+        try:
+            with raw.cursor() as cur:
+                cur.execute((Path(__file__).parent / "sql" / "pgvector.sql").read_text())
+            raw.commit()
+        finally:
+            raw.close()
+        PGVECTOR = True
+    except Exception as e:   # no CREATE privilege etc.: keep the Python ranking
+        print(f"pgvector not enabled: {type(e).__name__}")
 
 
 def _seed_checksheets(engine):
@@ -45,17 +78,21 @@ def _seed_checksheets(engine):
     with SessionLocal() as db:
         if db.query(ChecksheetFormat).first():
             return
-        # the HT formats belong to Green Line — scope them so they never leak to
-        # other lines' coordinators (checksheets are line-specific)
+        # the HT formats belong to the standard line (Green Line on the office
+        # deployment) — scope them so they never leak to other lines'
+        # coordinators (checksheets are line-specific)
+        std = os.environ.get("AMPS_STANDARD_LINE", "Green Line")
         green = db.scalar(select(Location).where(
-            Location.kind == LocationKind.SITE, Location.name == "Green Line"))
+            Location.kind == LocationKind.SITE, Location.name == std))
         line_id = green.id if green else None
+        # AMPS_ORG heads the printed titles ("ORG — TITLE"); unset, the UI adds its own
+        org = os.environ.get("AMPS_ORG", "").strip().upper()
         now = datetime.utcnow()
         for f in HT_CHECKSHEET_SEED:
             slug = _re.sub(r"[^a-z0-9]+", "-", f["label"].lower()).strip("-")[:80]
             db.add(ChecksheetFormat(
                 slug=slug, grp=f.get("grp", "HT"), label=f["label"][:120],
-                title=f.get("title", f["label"])[:240],
+                title=((f"{org} — " if org else "") + f.get("title", f["label"]))[:240],
                 items_json=_json.dumps(f["items"], ensure_ascii=False),
                 version=1, status=ChecksheetStatus.PUBLISHED, line_id=line_id,
                 created_by="system", approved_by="system", approved_at=now))
@@ -70,7 +107,8 @@ def _migrate(engine):
     wanted = {
         "assets": {"system": "VARCHAR(80)", "description": "TEXT", "remarks": "TEXT",
                    "codal_life_years": "INTEGER", "depot": "VARCHAR(40)",
-                   "line_id": "INTEGER", "location_detail": "VARCHAR(200)"},
+                   "line_id": "INTEGER", "location_detail": "VARCHAR(200)",
+                   "agency_id": "INTEGER"},
         "users": {"password_hash": "VARCHAR(200)", "line_id": "INTEGER",
                   "depot": "VARCHAR(40)"},
         "log_entries": {"line_id": "INTEGER", "subtype": "VARCHAR(40)", "category": "VARCHAR(80)",
@@ -80,7 +118,10 @@ def _migrate(engine):
                         "via_job_card": "BOOLEAN", "checksheet": "TEXT",
                         "retracted": "BOOLEAN", "station": "VARCHAR(160)", "action_taken": "TEXT"},
         "attachments": {"url": "VARCHAR(600)"},
-        "checksheet_formats": {"frequencies_json": "TEXT", "asset_code": "VARCHAR(120)"},
+        "checksheet_formats": {"frequencies_json": "TEXT", "asset_code": "VARCHAR(120)",
+                               "system": "VARCHAR(80)", "slots_json": "TEXT",
+                               "sop_slug": "VARCHAR(80)"},
+        "manuals": {"drive_id": "VARCHAR(80)", "location": "VARCHAR(120)", "asset_ids_json": "TEXT"},
     }
     # widen columns that real-world data outgrew (no-op where already wide;
     # SQLite ignores VARCHAR lengths so this only matters on Postgres).
@@ -162,7 +203,7 @@ def _migrate(engine):
         # a plain (non-unique) index on code for lookups
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_assets_code ON assets (code)"))
         # Uniqueness is PER LOCATION, not per line. A depot spans several
-        # substations (RSS/TSS/ASS) and the metro reuses generic equipment codes
+        # substations (RSS/TSS/ASS) and the pilot reuses generic equipment codes
         # (BAT CH-1, ACDB-1, DCDB-1 …) at EACH substation — physically distinct
         # assets that share a code. So the natural key is (location_id, code):
         # the same code may repeat across stations/depots/lines, never within one

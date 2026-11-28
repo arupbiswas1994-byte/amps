@@ -102,7 +102,7 @@ deploy/
 1. **Build and push the images** (from the repository root):
 
    ```bash
-   REG=ghcr.io/biniyognet   # or your registry
+   REG=ghcr.io/<you>   # your registry
    docker build -f deploy/docker/backend.Dockerfile  -t $REG/amps-backend:demo .
    docker build -f deploy/docker/frontend.Dockerfile -t $REG/amps-frontend:demo .
    docker push $REG/amps-backend:demo && docker push $REG/amps-frontend:demo

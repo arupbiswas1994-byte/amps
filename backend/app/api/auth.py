@@ -29,6 +29,8 @@ from app.db import SessionLocal, audit, get_db
 from app.models import Location, LocationKind, User, UserRole
 
 AUTH_ON = os.environ.get("AMPS_AUTH", "0") == "1"
+# real-operator deployments: no open reads at all (enforced by app.login_gate)
+LOGIN_ONLY = os.environ.get("AMPS_LOGIN_ONLY", "0") == "1"
 _SECRET = os.environ.get("AMPS_SECRET") or secrets.token_hex(32)
 SESSION_HOURS = int(os.environ.get("AMPS_SESSION_HOURS", "72"))
 COOKIE = "amps_session"
@@ -97,6 +99,59 @@ def ensure_admin():
             print("AMPS: created default admin/admin — set AMPS_ADMIN_PASSWORD and change it.")
 
 
+# One-click demo login (public evaluation links). AMPS_DEMO_USER names a
+# whole-department SUPERVISOR account — writes everything, but not user admin,
+# sync or device keys. Its password is random and never shown; the button
+# below is the only way in. Unset = no demo login (operational deployments).
+DEMO_USER = os.environ.get("AMPS_DEMO_USER", "").strip()
+DEMO_NAME = os.environ.get("AMPS_DEMO_NAME", "Demo Supervisor")
+
+
+# Auditor auto-login (public evaluation site only). AMPS_DEMO_AUTOLOGIN=1 signs
+# every visitor in silently as a demo account and offers a role switch. It is
+# default off, needs the demo user above, and REFUSES on a login-only (real
+# operator) deployment — the flag cannot open a real site.
+DEMO_AUTOLOGIN_ASKED = os.environ.get("AMPS_DEMO_AUTOLOGIN", "0") == "1"
+DEMO_AUTOLOGIN = DEMO_AUTOLOGIN_ASKED and AUTH_ON and bool(DEMO_USER) and not LOGIN_ONLY
+if DEMO_AUTOLOGIN_ASKED and not DEMO_AUTOLOGIN:
+    print("AMPS: AMPS_DEMO_AUTOLOGIN refused (needs AMPS_AUTH=1 + AMPS_DEMO_USER, never with AMPS_LOGIN_ONLY=1).")
+
+# role -> (username, display name, role). The default (auto-login) is the auditor.
+def demo_roles() -> dict:
+    return {
+        "incharge": ("demo-auditor", "Demo Auditor", UserRole.INCHARGE),
+        "supervisor": (DEMO_USER, DEMO_NAME, UserRole.SUPERVISOR),
+        "technician": ("demo-technician", "Demo Technician", UserRole.TECHNICIAN),
+    }
+DEMO_DEFAULT_ROLE = "incharge"
+
+
+def demo_usernames() -> set[str]:
+    if not (AUTH_ON and DEMO_USER):
+        return set()
+    if DEMO_AUTOLOGIN:
+        return {u for u, _, _ in demo_roles().values()}
+    return {DEMO_USER}
+
+
+def is_demo_user(user) -> bool:
+    return getattr(user, "username", None) in demo_usernames()
+
+
+def ensure_demo_user():
+    if not (AUTH_ON and DEMO_USER):
+        return
+    wanted = demo_roles().values() if DEMO_AUTOLOGIN else [(DEMO_USER, DEMO_NAME, UserRole.SUPERVISOR)]
+    with SessionLocal() as db:
+        for username, name, role in wanted:
+            if db.scalar(select(User).where(User.username == username)):
+                continue
+            # random password, never shown: the demo endpoint is the only way in
+            db.add(User(username=username, full_name=name, role=role,
+                        password_hash=hash_password(secrets.token_urlsafe(24))))
+        db.commit()
+
+
 # ---- request identity -------------------------------------------------------
 
 _OPEN_USER = SimpleNamespace(  # auth disabled: everything acts as an unscoped admin
@@ -147,9 +202,19 @@ def is_anonymous(user) -> bool:
 
 
 def require_admin(user=Depends(current_user)):
-    if user.role != UserRole.ADMIN:
+    if user.role != UserRole.ADMIN or is_demo_user(user):
         raise HTTPException(403, "administrator only")
     return user
+
+
+def require_device_admin(user=Depends(current_user)):
+    """Register / rotate IoT devices: an administrator — or, on an auto-login
+    evaluation site only, the demo accounts (so auditors can try ampsTalk)."""
+    if user.role == UserRole.ADMIN and not is_demo_user(user):
+        return user
+    if DEMO_AUTOLOGIN and is_demo_user(user):
+        return user
+    raise HTTPException(403, "administrator only")
 
 
 def current_writer(user=Depends(current_user)):
@@ -191,13 +256,21 @@ class MeOut(BaseModel):
     line: str | None
     depot: str | None = None
     auth_enabled: bool
+    login_only: bool = False   # no walk-up reads: the SPA shows only the sign-in page
+    demo_autologin: bool = False  # evaluation site: visitors are signed in as a demo account
+    demo: bool = False            # this session is a demo account (banner + role switch)
+    devices_admin: bool = False   # may register IoT devices
 
 
 def _me(user) -> MeOut:
     line = user.line.name if getattr(user, "line", None) else None
     return MeOut(username=user.username, full_name=user.full_name,
                  role=user.role.value, line=line,
-                 depot=getattr(user, "depot", None), auth_enabled=AUTH_ON)
+                 depot=getattr(user, "depot", None), auth_enabled=AUTH_ON,
+                 login_only=AUTH_ON and LOGIN_ONLY,
+                 demo_autologin=DEMO_AUTOLOGIN, demo=DEMO_AUTOLOGIN and is_demo_user(user),
+                 devices_admin=(user.role == UserRole.ADMIN and not is_demo_user(user))
+                 or (DEMO_AUTOLOGIN and is_demo_user(user)))
 
 
 @router.post("/login", response_model=MeOut)
@@ -207,6 +280,38 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == body.username.strip()))
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "wrong username or password")
+    response.set_cookie(COOKIE, make_token(user.username), httponly=True,
+                        samesite="lax", max_age=SESSION_HOURS * 3600, path="/")
+    audit(db, "user", user.id, "login", actor=user.username)
+    db.commit()
+    return _me(user)
+
+
+@router.get("/demo")
+def demo_info():
+    """Whether this deployment offers the one-click demo login."""
+    out = {"enabled": bool(AUTH_ON and DEMO_USER), "name": DEMO_NAME if DEMO_USER else None}
+    if DEMO_AUTOLOGIN:
+        out["autologin"] = True
+        out["roles"] = [{"role": r, "name": n} for r, (_, n, _) in demo_roles().items()]
+    return out
+
+
+@router.post("/demo", response_model=MeOut)
+def demo_login(response: Response, role: str | None = None, db: Session = Depends(get_db)):
+    if not (AUTH_ON and DEMO_USER):
+        raise HTTPException(404, "demo login is off")
+    username = DEMO_USER
+    if DEMO_AUTOLOGIN:   # role switch exists only on an auto-login evaluation site
+        key = role or DEMO_DEFAULT_ROLE
+        if key not in demo_roles():
+            raise HTTPException(422, "unknown demo role")
+        username = demo_roles()[key][0]
+    elif role:
+        raise HTTPException(404, "demo roles are off")
+    user = db.scalar(select(User).where(User.username == username))
+    if not user:
+        raise HTTPException(404, "demo login is off")
     response.set_cookie(COOKIE, make_token(user.username), httponly=True,
                         samesite="lax", max_age=SESSION_HOURS * 3600, path="/")
     audit(db, "user", user.id, "login", actor=user.username)
@@ -271,3 +376,92 @@ def create_user(body: UserIn, admin=Depends(require_admin), db: Session = Depend
     db.refresh(user)
     return UserOut(id=user.id, username=user.username, full_name=user.full_name,
                    role=user.role.value, line=user.line.name if user.line else None)
+
+
+# ---- password change / reset ------------------------------------------------
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class PasswordReset(BaseModel):
+    new_password: str
+
+
+def _validate_new_password(pw: str):
+    if len(pw or "") < 8:
+        raise HTTPException(422, "new password must be at least 8 characters")
+
+
+@router.post("/change-password")
+def change_password(body: PasswordChange, response: Response,
+                    user=Depends(current_user), db: Session = Depends(get_db)):
+    """Self-service password change for the signed-in user (profile menu)."""
+    if not AUTH_ON:
+        raise HTTPException(400, "authentication is disabled on this deployment")
+    if is_anonymous(user):
+        raise HTTPException(403, "sign in to change your password")
+    if is_demo_user(user):
+        raise HTTPException(403, "the demo account's password cannot be changed")
+    u = db.scalar(select(User).where(User.username == user.username))
+    if not u or not verify_password(body.current_password, u.password_hash):
+        raise HTTPException(401, "current password is incorrect")
+    _validate_new_password(body.new_password)
+    if verify_password(body.new_password, u.password_hash):
+        raise HTTPException(422, "new password must differ from the current one")
+    u.password_hash = hash_password(body.new_password)
+    audit(db, "user", u.id, "password_changed", actor=u.username)
+    db.commit()
+    # rotate the session so the change takes effect cleanly on this device
+    response.set_cookie(COOKIE, make_token(u.username), httponly=True,
+                        samesite="lax", max_age=SESSION_HOURS * 3600, path="/")
+    return {"ok": True}
+
+
+@router.post("/users/{user_id}/reset-password", dependencies=[Depends(require_admin)])
+def reset_password(user_id: int, body: PasswordReset,
+                   admin=Depends(require_admin), db: Session = Depends(get_db)):
+    """Admin resets any user's password to a temporary value."""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(404, "user not found")
+    _validate_new_password(body.new_password)
+    u.password_hash = hash_password(body.new_password)
+    audit(db, "user", u.id, "password_reset", actor=admin.username)
+    db.commit()
+    return {"ok": True, "username": u.username}
+
+
+class DirectoryOut(BaseModel):
+    full_name: str
+    role: str
+    line: str | None
+    depot: str | None
+    username: str | None = None   # admins only
+    last_login: str | None = None  # admins only — UTC ISO, from the audit trail
+
+
+@router.get("/directory", response_model=list[DirectoryOut])
+def directory(user=Depends(current_user), db: Session = Depends(get_db)):
+    """The Guide's 'users & access' list — any signed-in login. Login ids are
+    shown to admins only; nothing secret is ever returned."""
+    if is_anonymous(user):
+        raise HTTPException(401, "login required")
+    admin = user.role == UserRole.ADMIN
+    order = {UserRole.ADMIN: 0, UserRole.INCHARGE: 1, UserRole.SUPERVISOR: 2,
+             UserRole.TECHNICIAN: 3, UserRole.VIEWER: 4}
+    users = [u for u in db.scalars(select(User)).all() if u.password_hash is not None]
+    users.sort(key=lambda u: (u.line.name if u.line else "", order.get(u.role, 9), u.full_name))
+    last = {}
+    if admin:
+        from sqlalchemy import func
+        from app.models import AuditLog
+        last = dict(db.execute(select(AuditLog.entity_id, func.max(AuditLog.at))
+                               .where(AuditLog.entity == "user", AuditLog.action == "login")
+                               .group_by(AuditLog.entity_id)).all())
+    return [DirectoryOut(full_name=u.full_name, role=u.role.value,
+                         line=u.line.name if u.line else None, depot=u.depot,
+                         username=u.username if admin else None,
+                         last_login=last[u.id].isoformat() + "Z" if u.id in last else None)
+            for u in users]

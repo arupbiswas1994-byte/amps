@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: MIT
+   My day — one component, two skins. Each variant maps the local --md-*
+   tokens onto its own theme (ent: --e-*, incl. dark mode; classic: the
+   styles.css brand tokens), so the markup is identical in both shells. */
+
+.md-ent {
+  --md-bg: var(--e-panel); --md-sub: var(--e-sub); --md-line: var(--e-line);
+  --md-ink: var(--e-ink); --md-ink-2: var(--e-ink-2); --md-ink-3: var(--e-ink-3);
+  --md-acc: var(--e-acc); --md-acc-soft: var(--e-acc-soft);
+  --md-good: var(--e-good); --md-warn: var(--e-warn); --md-warn-soft: var(--e-warn-soft);
+  --md-crit: var(--e-crit); --md-crit-soft: var(--e-crit-soft);
+  --md-r: var(--e-r-lg); --md-font: var(--e-font); --md-mono: var(--e-mono);
+  margin-bottom: 16px;
+}
+.md-classic {
+  --md-bg: var(--surface); --md-sub: var(--accent-soft); --md-line: var(--border);
+  --md-ink: var(--ink); --md-ink-2: var(--ink-2); --md-ink-3: var(--ink-3);
+  --md-acc: var(--accent); --md-acc-soft: var(--accent-soft);
+  --md-good: var(--good); --md-warn: var(--warning); --md-warn-soft: #FBF3E4;
+  --md-crit: var(--critical); --md-crit-soft: #FBECEC;
+  --md-r: var(--r-md); --md-font: inherit; --md-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 16px 0 8px;
+}
+
+.md { color: var(--md-ink); font-family: var(--md-font); min-width: 0; }
+.md * { box-sizing: border-box; }
+.md a { text-decoration: none; }
+
+/* greeting + shift */
+.md-head { display: flex; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.md-hl { min-width: 0; flex: 1 1 260px; }
+.md-crumb { font-size: 12px; color: var(--md-ink-3); margin-bottom: 2px; }
+.md h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; margin: 0 0 6px; color: var(--md-ink); }
+.md-act { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.md-shift { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; background: var(--md-acc-soft); color: var(--md-acc); font-variant-numeric: tabular-nums; max-width: 100%; }
+.md-shift i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.md-shift.s-N { background: var(--md-sub); color: var(--md-ink-2); }
+
+/* agent note */
+.md-note { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--md-line);
+  border-left: 3px solid var(--md-acc); border-radius: var(--md-r); background: var(--md-bg); font-size: 13.5px; color: var(--md-ink-2); }
+.md-note b { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--md-acc); flex: none; }
+.md-quiet { padding: 12px 14px; border: 1px dashed var(--md-line); border-radius: var(--md-r); color: var(--md-ink-3); font-size: 13px; background: var(--md-bg); }
+.md-quiet a { color: var(--md-acc); }
+
+/* KPI tiles */
+.md-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--md-line); border-radius: var(--md-r);
+  background: var(--md-bg); overflow: hidden; margin-bottom: 12px; }
+.md-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-right: 1px solid var(--md-line); color: var(--md-ink) !important; min-width: 0; }
+.md-kpi:last-child { border-right: 0; }
+.md-kpi:hover { background: var(--md-sub); text-decoration: none !important; }
+.md-kpi .k, .md-kpi .s { font-size: 12px; color: var(--md-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-kpi .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.md-kpi.crit .v { color: var(--md-crit); }
+
+/* lists */
+.md-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.md-grid.md-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.md-grid.md-g1 { grid-template-columns: minmax(0, 1fr); } /* one list on its own (dashboard main / sidebar) */
+.md-ent .md-empty { padding: 14px; }
+@media (max-width: 700px) { .md-grid.md-g2 { grid-template-columns: minmax(0, 1fr); } }
+.md-card { background: var(--md-bg); border: 1px solid var(--md-line); border-radius: var(--md-r); min-width: 0; overflow: hidden; }
+.md-ch { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--md-line); }
+.md-ch h2 { font-size: 13.5px; font-weight: 600; margin: 0; color: var(--md-ink); white-space: nowrap; }
+.md-n { font-size: 11.5px; font-weight: 600; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center;
+  justify-content: center; background: var(--md-sub); color: var(--md-ink-2); font-variant-numeric: tabular-nums; }
+.md-sp { flex: 1; }
+.md-all { font-size: 12px; color: var(--md-acc) !important; white-space: nowrap; }
+.md-all:hover { text-decoration: underline !important; }
+.md-cb { padding: 4px 0; }
+.md-list { display: flex; flex-direction: column; }
+.md-li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--md-line); color: var(--md-ink) !important; min-width: 0; }
+.md-li:last-child { border-bottom: 0; }
+a.md-li[href]:hover { background: var(--md-sub); text-decoration: none !important; }
+.md-lt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.md-t, .md-d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-t { font-size: 13px; font-weight: 500; }
+.md-d { font-size: 12px; color: var(--md-ink-3); }
+.md-tag { flex: none; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: var(--md-sub); color: var(--md-ink-2);
+  white-space: nowrap; text-transform: capitalize; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.md-tag.crit { background: var(--md-crit-soft); color: var(--md-crit); }
+.md-tag.warn { background: var(--md-warn-soft); color: var(--md-warn); }
+.md-tag.info { background: var(--md-acc-soft); color: var(--md-acc); }
+.md-empty { padding: 24px 14px; text-align: center; color: var(--md-ink-3); font-size: 13px; }
+.md-skel { display: block; height: 11px; border-radius: 4px; background: var(--md-sub); margin: 10px 14px; animation: md-pulse 1.2s ease-in-out infinite; }
+.md-skel-in { flex: 1; margin: 0; max-width: 60%; }
+@keyframes md-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .md-skel { animation: none; } }
+
+@media (max-width: 1100px) { .md-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .md-grid.md-g1 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .md-grid { grid-template-columns: minmax(0, 1fr); }
+  .md-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .md-kpi:nth-child(2n) { border-right: 0; }
+  .md-kpi:nth-child(-n+2) { border-bottom: 1px solid var(--md-line); }
+  .md-act { margin-left: 0; }
+  .md-classic { padding: 12px 12px 4px; }
+}
+
+/* Classic dashboard (26 Nov): day log + shift pill, same as the Modern dashboard */
+.pf-main > .md-classic, .md-flat { padding: 0; }
+.md-pillwrap { display: inline-flex; padding: 0; }
+.md-seg { display: inline-flex; border: 1px solid var(--md-line); border-radius: 999px; overflow: hidden; flex: none; }
+.md-seg button { font: inherit; font-size: 12px; padding: 3px 10px; border: 0; background: transparent; color: var(--md-ink-2); cursor: pointer; }
+.md-seg button.on { background: var(--md-acc-soft); color: var(--md-acc); font-weight: 600; }
+.md-seg button:disabled { opacity: .5; cursor: default; }
+.md-slh { padding: 6px 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--md-ink-3);
+  background: var(--md-sub); border-bottom: 1px solid var(--md-line); }
+.md-sl { align-items: flex-start; }
+.md-sl .tm { flex: none; width: 40px; font: 500 12px var(--md-mono); color: var(--md-ink-3); padding-top: 1px; }
+@media (max-width: 520px) { .md-ch { flex-wrap: wrap; } }
+/* On shift (27 Nov): per-shift head count under the names */
+.md-roster-sum { display: block; padding: 8px 14px; border-top: 1px solid var(--md-line); background: var(--md-sub); }
+span.md-li { cursor: default; }

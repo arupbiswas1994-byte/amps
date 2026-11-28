@@ -8,17 +8,33 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api import (assets, auth, checksheets, failures, logbook, maintenance,
-                     qr, roster)
+from app.api import (agencies, ai, assets, auth, autoplan, checksheets, correspondence,
+                     drawings, failures, fault, jobs_api, letter_draft, logbook, maintenance, manuals, me, planned, qr, risk, roster, similar, snap, sops,
+                     sync, talk,
+                     tenders, ws)
+from app.cache import CacheMiddleware
 from app.db import init_db
+from app.login_gate import LoginGate
+
+# AMPS over MCP (hosted): opt-in, so the core API runs without the mcp package.
+_mcp = None
+if os.environ.get("AMPS_MCP_HTTP") == "1":
+    from app import mcp_server
+    _mcp = mcp_server.http_app()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     auth.ensure_admin()
-    yield
+    auth.ensure_demo_user()
+    if _mcp:
+        async with _mcp[1].run():
+            yield
+    else:
+        yield
 
 
 app = FastAPI(
@@ -35,6 +51,15 @@ app = FastAPI(
 # the public demo runs) set AMPS_CORS_ORIGINS to a comma-separated allow-list.
 # Default "*" is fine while the API is an unauthenticated read/demo surface —
 # revisit when auth lands.
+# Speed (measured 20 Nov: /api/assets 2.7 MB, /api/risk 1.5 s, no compression):
+# the read cache answers repeat loads from Redis/memory, GZip shrinks JSON ~8x
+# on the wire. Added before CORS so CORS stays outermost; GZip wraps the cache.
+app.add_middleware(CacheMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+# Login-only deployments: outside the cache (a cached read is never served to a
+# signed-out caller), inside CORS (the 401 keeps its CORS headers).
+app.add_middleware(LoginGate)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("AMPS_CORS_ORIGINS", "*").split(",")],
@@ -49,11 +74,35 @@ app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(assets.router, prefix="/api/assets", tags=["assets"])
 app.include_router(assets.lines_router, prefix="/api/lines", tags=["assets"])
 app.include_router(maintenance.router, prefix="/api/maintenance", tags=["maintenance"])
+app.include_router(agencies.router, prefix="/api/agencies", tags=["planned"])
+app.include_router(autoplan.router, prefix="/api/planned/auto", tags=["planned"])
+app.include_router(planned.router, prefix="/api/planned", tags=["planned"])
 app.include_router(qr.router, prefix="/api/qr", tags=["qr"])
 app.include_router(roster.router, prefix="/api/roster", tags=["roster"])
 app.include_router(logbook.router, prefix="/api/logbook", tags=["logbook"])
 app.include_router(failures.router, prefix="/api/failures", tags=["failures"])
 app.include_router(checksheets.router, prefix="/api/checksheets", tags=["checksheets"])
+app.include_router(correspondence.router, prefix="/api/correspondence", tags=["correspondence"])
+app.include_router(letter_draft.router, prefix="/api/correspondence", tags=["ai"])
+app.include_router(tenders.router, prefix="/api/tenders", tags=["tenders"])
+app.include_router(drawings.router, prefix="/api/drawings", tags=["drawings"])
+app.include_router(manuals.router, prefix="/api/manuals", tags=["drawings"])
+app.include_router(sops.router, prefix="/api/sops", tags=["checksheets"])
+app.include_router(sync.router, prefix="/api/sync", tags=["sync"])
+app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
+app.include_router(snap.router, prefix="/api/snap", tags=["snap"])
+app.include_router(talk.router, prefix="/api/talk", tags=["ampsTalk"])
+app.include_router(similar.router, prefix="/api/similar", tags=["ai"])
+app.include_router(fault.router, prefix="/api/fault", tags=["ai"])
+app.include_router(risk.router, prefix="/api/risk", tags=["assets"])
+app.include_router(ws.router, prefix="/api", tags=["live"])
+app.include_router(jobs_api.router, prefix="/api/jobs", tags=["jobs"])
+app.include_router(me.router, prefix="/api/me", tags=["me"])
+if _mcp:
+    from starlette.routing import Route
+    # exact /mcp too: the mount alone 307s it to /mcp/, and behind TLS that redirect is http://
+    app.router.routes.append(Route("/mcp", _mcp[0], methods=["GET", "POST", "DELETE"]))
+    app.mount("/mcp", _mcp[0])
 
 
 @app.get("/")

@@ -1,119 +1,88 @@
 # ⚡ AMPS — Asset Maintenance & Preventive Scheduling
 
-[![CI](https://github.com/arupbiswas1994-byte/amps/actions/workflows/ci.yml/badge.svg)](https://github.com/arupbiswas1994-byte/amps/actions/workflows/ci.yml)
+**Agentic AMPS: maintenance records for plants and depots.** It includes a QR-first asset register, preventive-maintenance plans and due lists, failures, job cards, a digital log book, checksheets, drawings and letters. An AI agent reads the plant's own records and answers from them. AMPS runs hosted or on a plant box, and works offline first.
 
-**An open-source maintenance management suite for electrical and industrial assets** — asset registers, QR-based identification, preventive-maintenance scheduling and work-order tracking, built for multi-site, multi-user field environments.
+| Where | What |
+|---|---|
+| [amps.binihost.com](https://amps.binihost.com) | Public demo with sample data only. One click: "Enter the demo" |
+| [/features-audit/](https://amps.binihost.com/features-audit/) | Dated audit of every feature (live · demo · simulator · planned), generated from `frontend/src/features.jsx` on every build |
+| [/pricing/](https://amps.binihost.com/pricing/) | Price list. The prices are proposed, the same as deck slide 12 |
+| [/deck/](https://amps.binihost.com/deck/) | Pitch deck |
+| support@binihost.com | Support, security reports and pilot enquiries |
 
-> Born from years of hands-on electrical maintenance practice — EOT crane maintenance in heavy industry, and traction-power / power-supply asset management in metro rail systems — AMPS encodes the record-keeping and planning discipline that field maintenance actually needs, and that spreadsheets cannot deliver at organizational scale.
-
-**Author:** Arup Biswas · Electrical Engineer (industrial & metro-rail maintenance) · License: [MIT](LICENSE)
+**Author:** Arup Biswas, electrical engineer (industrial and rail maintenance) · **License:** MIT core + BSL 1.1 agentic layer, see [LICENSING.md](LICENSING.md).
 
 ---
 
 ## Why AMPS exists
 
-Maintenance departments everywhere run on scattered spreadsheets: one file per site, no single source of truth, no concurrency, no audit trail, no reliable roll-up reporting. Every transfer of personnel breaks the system; every audit is a scramble.
+Most maintenance departments run on scattered spreadsheets: one file per site, no single source of truth, no audit trail and no roll-up. AMPS replaces them with one register:
 
-AMPS replaces that with a **single centralized system**:
-
-| Problem with spreadsheets | AMPS answer |
+| Spreadsheet problem | AMPS answer |
 |---|---|
-| One file per site/line, endless reconciliation | One database, hierarchical locations (Site → Section → Station → Bay) |
-| No idea which asset is which in the field | **QR tag on every asset** — scan to open its record & history |
-| Maintenance schedules tracked by memory | **Preventive-maintenance engine** — due/overdue tracking, escalation |
-| Anyone can silently edit anything | Role-based access + full audit trail |
-| No management visibility | Dashboards: compliance %, overdue items, per-site roll-ups |
+| One file per site, endless reconciliation | One database with a location tree (Site → Section → Station → Bay) |
+| Nobody knows which asset is which in the field | A QR tag on every asset: scan it to open the record and its history |
+| PM tracked from memory | A PM engine with due, lapsed, awaiting-first-service and five-yearly states |
+| Silent edits | Role-based access and an append-only audit trail |
+| No management view | Dashboards and an agent that answers from the same counts |
 
-## Feature roadmap
+## What is built
 
-- [x] Domain model: locations, asset classes, assets, PM schedules, work orders, roster patterns *(v0.2)*
-- [x] REST API skeleton (FastAPI) with QR-code generation per asset
-- [x] Database layer — PostgreSQL, with SQLite fallback so the demo runs out of the box *(v0.2)*
-- [x] Preventive-maintenance due-date engine: due/overdue list, complete-and-roll-forward *(v0.2; calendar view pending)*
-- [x] **Audit trail** — append-only log of every mutation, written in the same transaction *(v0.2.1)*
-- [x] **PM completion → work order**: every completed task becomes a history record (who, what, findings); `GET /api/assets/{code}/history` = the asset's history card *(v0.2.1)*
-- [x] **A/B/C criticality + priority-ranked due list** — triage by criticality × overdue, not date alone *(v0.2.1; full hierarchy tree pending)*
-- [x] Unit-tested pure engines + CI (GitHub Actions) *(v0.2.1)*
-- [x] **Digital shift logbook** — append-only entries (operation / observation / defect / handover), correction-by-new-entry discipline, per-asset log history *(v0.3)*
-- [x] Duty-roster ↔ maintenance linkage: weekly shift patterns, live coverage analysis (uncovered-slot detection, maintenance-window staffing), and shift work packages — due PMs bundled per window with the rostered crew *(v0.2)*
-- [ ] Work-order lifecycle (open → assigned → done → verified)
-- [ ] React front-end: asset browser, scan-to-view, PM dashboard
-- [ ] Role-based auth (admin / supervisor / technician / viewer)
-- [ ] Reports: compliance, downtime, asset history export
-- [ ] Mobile-friendly field mode (scan, update, photo attach)
-- [ ] Asset hierarchy & criticality: site → system → equipment tree with A/B/C criticality classes, so PM effort concentrates where failure hurts most
-- [ ] Failure-code taxonomy: every breakdown classified once against a standard code set — analysable forever (root-cause trends, repeat-failure detection)
-- [ ] Reliability analytics: MTBF / MTTR per asset class, availability % with planned-vs-unplanned outage separation
-- [ ] Statutory / mandatory-test compliance alarms: overdue inspections (e.g. protection relays, earthing, batteries) flagged automatically — zero-miss, audit-ready register
-- [ ] Maintenance-window work packages: due PMs auto-bundled per available window (night blocks, shutdowns), printable as a shift-ready package
-- [ ] High-availability deployment profile: multi-node cluster (N hot + cold standby) with automated backups and restore drills
-- [ ] AI maintenance assistant (LangChain): natural-language queries over the asset base — "which assets are overdue?", "what did we find last time on TRF-0001?"
+The current status is at **[/features-audit/](https://amps.binihost.com/features-audit/)**. It is generated from the same list the app shows, so it cannot drift from the app. At the last build, 37 of 45 features were live.
 
 ## Architecture
 
 ```
- ┌────────────┐     REST/JSON      ┌──────────────┐      SQL       ┌────────────┐
- │  React UI  │  ◄──────────────►  │ FastAPI      │ ◄────────────► │ PostgreSQL │
- │  (Vite)    │                    │ Python 3.11+ │                │            │
- └────────────┘                    └──────────────┘                └────────────┘
-       ▲                                  │
-       │  QR scan (any phone camera)      │ qrcode generation per asset
-       └──────────────────────────────────┘
+ phone / PC ──► React (Vite) ──REST/WS──► FastAPI (Python 3.11) ──► PostgreSQL
+                  │                          │
+                  │                          ├─ agent tools (ai.py) → Gemini / Gemma
+                  │                          └─ MCP server (docs/MCP.md)
+                  └─ two looks: Modern (ent/EntApp.jsx, default) · Classic (App.jsx)
+ bigquery/  cross-site ML (BSL)   plant connectors (Siemens S7): commercial add-on, not in this repo
 ```
 
-- **Backend:** Python / FastAPI / SQLAlchemy / Alembic
-- **Database:** PostgreSQL
-- **Frontend:** React (Vite)
-- **Deployment:** Docker Compose (single server + static IP is enough for a whole organization)
+- Backend: FastAPI, SQLAlchemy and Alembic. Tests are in `backend/tests`.
+- Frontend: React and Vite. `npm run build` first runs `scripts/prerender.mjs`, which writes the crawlable pages: pricing, the feature audit, robots and sitemap, and a static summary in `index.html`.
+- Deploy: Docker Compose (`deploy/compose*.yaml`), k8s manifests (`deploy/k8s`) and static hosting for the demo.
+- API: [docs/API.md](docs/API.md) · data model: [docs/data-model.md](docs/data-model.md) · MCP: [docs/MCP.md](docs/MCP.md).
 
-## Data model (v0.1)
+**One count definition.** On every surface (dashboard, agent, printouts), "PM overdue" means routine *lapsed* PM. Two other states are counted separately: awaiting first service and five-yearly due. The canonical split is in `frontend/src/pmstat.js`, and `t_overdue_pm` in `backend/app/api/ai.py` mirrors it.
 
-```
-Location (self-referencing tree: Site → Section → Station → Bay)
-  └── Asset (code, class, make/model, commissioning date, status, QR)
-        ├── PMSchedule (task, frequency, last_done, next_due)
-        └── WorkOrder (type, status, assigned_to, findings, closed_at)
-AssetClass (e.g. Transformer, HT Panel, LT Panel, PLC, Motor, Crane Hoist)
-User (role: admin / supervisor / technician / viewer)
-```
+## Quickstart
 
-All sample data in this repository is **synthetic** — generic industrial asset examples for demonstration only.
-
-## Quickstart (development)
-
-**Zero-config demo (SQLite — no database server needed):**
+Zero-config demo, using SQLite:
 ```bash
 cd backend && pip install -r requirements.txt
-python seed.py                   # creates amps.db + synthetic demo data
-uvicorn app.main:app --reload    # API on :8000, docs at /docs
+python seed.py && uvicorn app.main:app --reload     # API :8000, docs at /docs
+cd ../frontend && npm install && npm run dev          # UI :5173
 ```
 
-**Full stack (PostgreSQL + UI):**
+Full stack:
 ```bash
-docker compose up -d db          # PostgreSQL
-export DATABASE_URL=postgresql+psycopg2://amps:amps@localhost/amps
-cd backend && python seed.py && uvicorn app.main:app --reload
-cd ../frontend && npm install && npm run dev   # UI on :5173
+docker compose -f deploy/compose.yaml up -d --build
 ```
 
-**Try the roster ↔ maintenance features** (after seeding, on `/docs`):
-- `GET /api/maintenance/due` — live due/overdue PM list (demo data includes overdue items)
-- `POST /api/maintenance/complete/{id}` — done today, due date rolls forward
-- `POST /api/roster/coverage` — analyse any weekly pattern: per-day headcounts, **uncovered shift-slots**, maintenance-window staffing
-- `GET /api/roster/work-package?for_date=...&shift=N` — due PMs bundled for a shift window with the rostered crew
-- `POST /api/logbook` / `GET /api/logbook?log_date=...` — the digital shift logbook; `?asset_code=` shows everything ever logged against one asset
+Tests:
+```bash
+cd backend && python -m pytest tests -q
+```
 
 ## Philosophy
 
 1. **The register is the truth.** If it isn't in the system, it didn't happen.
-2. **Field-first.** A technician with a phone and a QR sticker is the primary user, not the office PC.
-3. **Boring technology, dependable records.** Postgres + Python + React — maintainable for a decade.
-4. **Generic core, configured instances.** AMPS ships with no organization-specific data; every deployment is a configuration, not a fork.
+2. **Field first.** The primary user is a technician with a phone and a QR sticker.
+3. **Boring technology, dependable records.** Postgres, Python and React, maintainable for a decade.
+4. **Generic core, configured instances.** AMPS ships with no operator data. Real operator data never goes into this repository or onto the public demo.
 
-## Contributors & hosting
+## Contributing
 
-AMPS is authored and maintained by **Arup Biswas**. The **binidev team** (an open-source contributor group) contributes to the project and operates the public demo hosting (k3s). Design contributions: Nilanjan (binidev). Contributions via fork + pull request are welcome — all sample deployments must use synthetic data only.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). The contributor agreement in [CLA.md](CLA.md) is a draft and not in force. Arup Biswas authors and maintains AMPS, and the binidev team contributes.
 
 ## License
 
-MIT © 2026 Arup Biswas — see [LICENSE](LICENSE). Attribution required on all copies.
+Two licences, one repository. The full map is in [LICENSING.md](LICENSING.md).
+
+- **Core** (asset register, QR, log book, PM plans, checksheets, job cards, roster, roles, audit, install): **MIT**, see [LICENSE](LICENSE). Free forever.
+- **Agentic layer** (Ask AMPS agent, Snap & Report, SOP from a photo, letter drafting, similar-failure search, voice, MCP server, BigQuery ML): **Business Source License 1.1**, see [LICENSE-BSL](LICENSE-BSL). Read it, run it for evaluation, research, teaching and non-commercial use; production use needs a commercial licence. Each version turns MIT four years after release.
+
+Each file says which applies in its `SPDX-License-Identifier` line. © 2026 Arup Biswas.

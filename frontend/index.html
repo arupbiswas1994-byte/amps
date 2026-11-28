@@ -1,16 +1,31 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: MIT | Copyright (c) 2026 Arup Biswas and AMPS contributors (binidev) | https://github.com/arupbiswas1994-byte/amps -->
+<!-- SPDX-License-Identifier: MIT | Copyright (c) 2026 Arup Biswas and AMPS contributors (binidev) -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="AMPS — open-source asset maintenance & preventive scheduling. Asset register, QR tagging, PM tracking, work orders." />
+    <meta name="description" content="AMPS — Asset Maintenance &amp; Preventive Scheduling, open source. Asset register, QR tagging, PM tracking, work orders." />
     <meta name="theme-color" content="#0078B4" />
-    <link rel="icon" type="image/svg+xml" href="/metro-logo.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AMPS — maintenance records that run themselves" />
+    <meta property="og:description" content="Open-source EAM: QR-first asset register, PM schedules, failures and job cards. Live in weeks, ₹0 licence. Running in production at a pilot site in India." />
+    <meta property="og:image" content="https://amps.binihost.com/pitch/01.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/operator-logo.svg" />
     <title>AMPS — Asset Maintenance &amp; Preventive Scheduling</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!-- prerender:start --><div style="max-width:960px;margin:0 auto;padding:24px 16px;font:16px/1.55 system-ui,sans-serif">
+<h1>AMPS — Asset Maintenance &amp; Preventive Scheduling</h1>
+<p>Open-source maintenance records for plants and depots: a QR-first asset register, preventive-maintenance plans and due lists, failures, job cards, a digital log book, checksheets, drawings, letters and an AI agent that reads the plant's own records. Runs hosted or on a plant box, offline-first.</p>
+<p><b>37 of 45 features live</b> on the public demo (audited 2026-11-28). Running in production at a pilot site in India.</p>
+<h2>What it does</h2>
+<ul><li><b>Assets &amp; QR</b>: Asset register, Asset page, QR tags</li><li><b>Maintenance / PM planner</b>: Dashboard, My day, PM planner, Maintenance board, AI PM plan, Duty roster, Criticality chart</li><li><b>Failures &amp; analysis</b>: Failures board, Seen before, Risk flag, Find the fault</li><li><b>Log book</b>: Digital log book, Bulk history import</li><li><b>Job cards</b>: Job cards</li><li><b>Checksheets &amp; SOPs</b>: Checksheets, SOPs, SOP from a photo or voice</li><li><b>Drawings &amp; manuals</b>: Drawings register, Manuals</li><li><b>Letters / correspondence</b>: Letters register, AI letter draft</li><li><b>Tenders / contracts reader</b>: planned</li><li><b>IoT connect (ampsTalk)</b>: IoT connect, Connect via Siemens S7, Auto failure on breach</li><li><b>Snap &amp; report</b>: Snap &amp; report</li><li><b>Agent / Ask AMPS + AI layers</b>: Ask AMPS agent, L0 · Deterministic, L1 · Self-hosted embeddings, L2 · Gemini agent, MCP server</li><li><b>Site Telegram group</b>: planned</li><li><b>Sites</b>: All sites</li><li><b>Two looks + dark mode</b>: Modern and Classic looks, Dark mode</li><li><b>Roles / login</b>: Roles and line scope, Open-read or login-only</li><li><b>Phone use</b>: Phone-first screens</li></ul>
+<p>Per site, not per user: the whole crew can use it for one price. The core is free under the MIT licence.</p>
+<ul><li><a href="/features-audit/">Feature audit</a> — every feature with its status</li>
+<li><a href="/pricing/">Pricing</a> — free MIT core; plant plans from ₹1.5 L per site per year</li>
+<li><a href="/deck/">Deck</a></li><li><a href="mailto:support@binihost.com">support@binihost.com</a></li></ul>
+<noscript><p>The app needs JavaScript; the pages linked above do not.</p></noscript></div><!-- prerender:end --></div>
     <script>
       // Self-heal a stale cached bundle: after a deploy the hashed JS filename
       // changes, so a browser holding an old index.html would request a chunk

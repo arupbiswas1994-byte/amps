@@ -114,3 +114,37 @@ def shift_work_package(for_date: date, shift: str = "N", db: Session = Depends(g
     return ShiftWorkPackage(
         for_date=for_date, shift=shift, crew=crew, items=due_query(db, horizon)
     )
+
+
+class RosterPerson(BaseModel):
+    name: str
+    role: str | None = None
+    week: list[str]                  # 7 shift codes, Monday first ("" = not rostered)
+
+
+class ActiveRoster(BaseModel):
+    """The ACTIVE weekly pattern with real names — what the month matrix and
+    the 'on shift now' list are drawn from. Empty `people` = no active pattern."""
+    name: str | None = None
+    maintenance_window_shifts: list[str] = []
+    people: list[RosterPerson] = []
+
+
+@router.get("/active", response_model=ActiveRoster)
+def active_roster(db: Session = Depends(get_db), user=Depends(current_user)):
+    pattern = db.scalar(select(RosterPattern).where(RosterPattern.is_active))
+    if not pattern:
+        return ActiveRoster()
+    by_user: dict[int, RosterPerson] = {}
+    for e in db.scalars(select(RosterEntry).where(RosterEntry.pattern_id == pattern.id)).all():
+        p = by_user.get(e.user_id)
+        if p is None:
+            role = getattr(e.user.role, "value", e.user.role)
+            p = by_user[e.user_id] = RosterPerson(name=e.user.full_name or e.user.username, role=role, week=[""] * 7)
+        if 0 <= e.weekday <= 6:
+            p.week[e.weekday] = getattr(e.shift, "value", e.shift)
+    return ActiveRoster(
+        name=pattern.name,
+        maintenance_window_shifts=[s for s in (pattern.maintenance_window_shifts or "").split(",") if s],
+        people=sorted(by_user.values(), key=lambda p: p.name),
+    )

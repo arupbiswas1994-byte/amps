@@ -119,4 +119,11 @@ def seed():
 
 
 if __name__ == "__main__":
-    seed()
+    import os
+    if os.environ.get("AMPS_SEED") == "network":
+        from seed_network import seed as seed_network
+        seed_network()
+        from seed_docs import add_docs   # demo manuals + SOPs (idempotent)
+        add_docs()
+    else:
+        seed()

@@ -10,7 +10,7 @@ every deployment configures its own location tree and asset classes.
 from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -19,7 +19,7 @@ class Base(DeclarativeBase):
 
 
 class LocationKind(str, Enum):
-    SITE = "site"          # e.g. a plant, a metro line
+    SITE = "site"          # e.g. a plant, a transit line
     SECTION = "section"    # e.g. a depot, a zone
     STATION = "station"    # e.g. a substation, a bay group
     BAY = "bay"            # smallest addressable slot
@@ -97,6 +97,8 @@ class Asset(Base):
     # the fine equipment location WITHIN the station (e.g. "TVS Fan Room-01,
     # Concourse"). location_id is the STATION; this is the spot inside it.
     location_detail: Mapped[str | None] = mapped_column(String(200))
+    # who maintains it, when one asset differs from its agency's scope rules
+    agency_id: Mapped[int | None] = mapped_column(ForeignKey("agencies.id"))
 
     asset_class: Mapped[AssetClass] = relationship()
     location: Mapped[Location] = relationship(
@@ -234,7 +236,7 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[UserRole] = mapped_column(default=UserRole.VIEWER)
     password_hash: Mapped[str | None] = mapped_column(String(200))
-    # Access scope: a SITE location (e.g. a metro line). NULL = all sites (HQ/admin).
+    # Access scope: a SITE location (e.g. a transit line). NULL = all sites (HQ/admin).
     line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
     # optional narrower scope WITHIN the line: a depot code (e.g. SHY, KHG). When
     # set, the user only sees that depot's assets/logs; NULL = the whole line.
@@ -354,6 +356,25 @@ class Failure(Base):
     asset: Mapped[Asset] = relationship()
 
 
+class FailureEmbedding(Base):
+    """A failure's text as a vector, for "seen before" (buildathon F1).
+
+    One row per failure logbook entry. The vector is float32 bytes, unit length,
+    which is all SQLite or plain Postgres needs (cosine = a dot product in Python).
+    On Postgres with pgvector, app/sql/pgvector.sql adds an `embedding vector(768)`
+    column that a trigger fills from these bytes, and the database ranks.
+    text_sha is the hash of the exact text that was embedded: an edited remark,
+    or a different model, re-embeds that row."""
+    __tablename__ = "failure_embeddings"
+
+    entry_id: Mapped[int] = mapped_column(ForeignKey("log_entries.id"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(80))
+    text_sha: Mapped[str] = mapped_column(String(64))
+    dim: Mapped[int]
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+
 class Attachment(Base):
     """A scanned checksheet / photo / PDF attached to a log entry. The bytes
     live on the deployment's local media disk (a Docker volume), served through
@@ -411,6 +432,9 @@ class ChecksheetFormat(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(80), index=True)   # stable across versions
     grp: Mapped[str] = mapped_column(String(40), default="HT")  # HT / LT / ECS …
+    # the asset-register system it serves ("HT · 33kV", "LT · ECS (AC)") — the
+    # Printables library filters and groups by it
+    system: Mapped[str | None] = mapped_column(String(80))
     label: Mapped[str] = mapped_column(String(120))
     title: Mapped[str] = mapped_column(String(240))
     # what the format applies to. `asset_code` names the specific equipment/asset
@@ -422,7 +446,10 @@ class ChecksheetFormat(Base):
     # frequency-matrix columns (e.g. ["M1","M3","M6","Y1"]); each item marks which
     # of these it is DUE at (white in the printed grid) vs not-required (grey).
     frequencies_json: Mapped[str] = mapped_column(Text, default="[]")
-    items_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of {activity,prescribed,freqs}
+    items_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of {activity,prescribed,freqs,section?}
+    # log-sheet columns for a readings sheet (a daily chiller log's 8:00 AM … 8:00 PM,
+    # a weekly sheet's Week 1-4); empty = the usual frequency-matrix checksheet
+    slots_json: Mapped[str] = mapped_column(Text, default="[]")
     version: Mapped[int] = mapped_column(default=1)
     status: Mapped[ChecksheetStatus] = mapped_column(default=ChecksheetStatus.DRAFT)
     supersedes_id: Mapped[int | None]      # the published format this replaces
@@ -433,3 +460,224 @@ class ChecksheetFormat(Base):
     updated_at: Mapped[datetime] = mapped_column(default=datetime.utcnow, onupdate=datetime.utcnow)
     approved_by: Mapped[str | None] = mapped_column(String(120))
     approved_at: Mapped[datetime | None]
+    # the SOP (by slug, stable across versions) a fitter follows while filling it
+    sop_slug: Mapped[str | None] = mapped_column(String(80))
+
+
+class Manual(Base):
+    """An equipment / OEM manual (O&M, service, operating instructions) — the
+    sibling of the drawing register. Uploaded by a writer (PDF/image) and tied to
+    assets by asset class and/or code patterns (fnmatch, e.g. "MTD-*-ESC-*").
+    The bytes sit on the media disk under manuals/; demo rows point at files
+    shipped in the image (stored_name "demo/<file>"). Removal = retract (kept)."""
+    __tablename__ = "manuals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(240))
+    mtype: Mapped[str] = mapped_column(String(40), default="O&M manual")   # O&M / Service / Operating / Parts …
+    doc_no: Mapped[str | None] = mapped_column(String(80))
+    make: Mapped[str | None] = mapped_column(String(120))     # OEM / publisher
+    system: Mapped[str | None] = mapped_column(String(80))
+    asset_class: Mapped[str | None] = mapped_column(String(120))
+    asset_codes: Mapped[str | None] = mapped_column(Text)     # code patterns, comma/newline separated
+    version: Mapped[str | None] = mapped_column(String(40))   # issue / revision as printed
+    issued: Mapped[str | None] = mapped_column(String(20))    # date as printed (free text)
+    remarks: Mapped[str | None] = mapped_column(Text)
+    filename: Mapped[str] = mapped_column(String(200))
+    stored_name: Mapped[str] = mapped_column(String(200))
+    mime: Mapped[str] = mapped_column(String(80))
+    size: Mapped[int] = mapped_column(default=0)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))  # NULL = org-wide
+    uploaded_by: Mapped[str] = mapped_column(String(120), default="system")
+    uploaded_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    retracted: Mapped[bool | None] = mapped_column(default=None)
+    # register imports (a site register importer, kept outside this repo): the bytes live on Drive
+    # and are fetched on demand into media/drawings/<drive_id>.<ext>
+    drive_id: Mapped[str | None] = mapped_column(String(80), index=True)
+    location: Mapped[str | None] = mapped_column(String(120))   # "ALL" or a depot / station
+    asset_ids_json: Mapped[str | None] = mapped_column(Text)    # explicit asset links [id, …]
+
+
+class Sop(Base):
+    """A Standard Operating Procedure — the sibling of the checksheet format:
+    numbered steps with safety/PPE, tools and references to manuals/drawings.
+    Lifecycle draft → (approve by IC) → published; editing a published SOP forks
+    a new draft version (same slug) that archives the old one when approved.
+    Lists are JSON text: steps [{text, note?}], safety [str], tools [str],
+    refs [{kind: manual|drawing, id, label}]."""
+    __tablename__ = "sops"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(80), index=True)
+    number: Mapped[str | None] = mapped_column(String(40))    # e.g. SOP-EL-003
+    title: Mapped[str] = mapped_column(String(240))
+    system: Mapped[str | None] = mapped_column(String(80))
+    asset_class: Mapped[str | None] = mapped_column(String(120))
+    asset_codes: Mapped[str | None] = mapped_column(Text)
+    task: Mapped[str | None] = mapped_column(String(160))     # the maintenance task / frequency it covers
+    purpose: Mapped[str | None] = mapped_column(Text)
+    steps_json: Mapped[str] = mapped_column(Text, default="[]")
+    safety_json: Mapped[str] = mapped_column(Text, default="[]")
+    tools_json: Mapped[str] = mapped_column(Text, default="[]")
+    refs_json: Mapped[str] = mapped_column(Text, default="[]")
+    version: Mapped[int] = mapped_column(default=1)
+    status: Mapped[str] = mapped_column(String(20), default="draft")   # draft | published | archived
+    supersedes_id: Mapped[int | None]
+    effective_date: Mapped[date | None]
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
+    created_by: Mapped[str] = mapped_column(String(120), default="system")
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=datetime.utcnow, onupdate=datetime.utcnow)
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_at: Mapped[datetime | None]
+
+
+class Correspondence(Base):
+    """Correspondence trail — official letters and emails a section sends or
+    receives, imported from the line's coordination sheet.
+
+    A read-mostly register: one row per letter/email, optionally naming the
+    assets it concerns (free text, as the source records it) so it can be
+    surfaced next to the asset history later. `mode` distinguishes a physical
+    letter from an email; `ref_no` is the letter/reference number.
+    """
+    __tablename__ = "correspondence"
+    # minutes of meeting keep their own SL series beside the letters/emails one
+    __table_args__ = (UniqueConstraint("line_id", "mode", "seq", name="uq_corr_line_mode_seq"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))  # the line's register
+    seq: Mapped[int | None]                      # SL in the source sheet (stable key per line)
+    corr_date: Mapped[date | None]               # the letter/email date
+    mode: Mapped[str] = mapped_column(String(16), default="letter")  # letter | email | mom
+    ref_no: Mapped[str | None] = mapped_column(String(200))          # letter / reference number
+    subject: Mapped[str | None] = mapped_column(Text)
+    related_assets: Mapped[str | None] = mapped_column(Text)         # asset(s) it concerns (free text)
+    brief: Mapped[str | None] = mapped_column(Text)                  # short description / summary
+    sender: Mapped[str | None] = mapped_column(Text)                 # FROM
+    recipient: Mapped[str | None] = mapped_column(Text)              # TO
+    copy_to: Mapped[str | None] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(Text)                   # scan / document URL
+    ocr: Mapped[str | None] = mapped_column(Text)                    # extracted text (searchable)
+    drafting_date: Mapped[date | None]
+    drafting_by: Mapped[str | None] = mapped_column(String(200))
+    at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+
+class PMPlanned(Base):
+    """Planned maintenance — one dated job a contractor (or the section) has
+    committed to, e.g. a row from a monthly schedule letter.
+
+    A plan, not a record: the record is the logbook MAINTENANCE entry. Marking a
+    row done files that entry (log_entry_id) and closes the plan; a matching
+    entry logged any other way (sheet puller, manual) closes it on reconcile.
+    status: planned | done | rescheduled | skipped.
+    """
+    __tablename__ = "pm_planned"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
+    planned_date: Mapped[date] = mapped_column(index=True)
+    cycle: Mapped[str] = mapped_column(String(20))               # Monthly … 5-Yearly
+    task: Mapped[str | None] = mapped_column(Text)                # what the plan says is done
+    contractor: Mapped[str | None] = mapped_column(String(120))   # who does it (TVS AMC, Johnson…)
+    source: Mapped[str | None] = mapped_column(String(200))       # letter no. / file it came from
+    status: Mapped[str] = mapped_column(String(16), default="planned", index=True)
+    original_date: Mapped[date | None]                            # first planned date, once rescheduled
+    note: Mapped[str | None] = mapped_column(Text)                # reschedule / skip reason
+    log_entry_id: Mapped[int | None] = mapped_column(ForeignKey("log_entries.id"))
+    done_on: Mapped[date | None]
+    closed_by: Mapped[str | None] = mapped_column(String(120))    # user, or "reconcile"
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+    asset: Mapped["Asset"] = relationship()
+
+
+class Agency(Base):
+    """Who maintains what: the section's own staff, or an outside agency under
+    an AMC / OEM contract. Scope rules say which assets each one covers; an
+    asset no rule covers is the section's own (in-house) work.
+
+    Only in-house work is laid onto the roster by auto-plan. An AMC agency
+    sends its own schedule (CSV import); AMPS checks that schedule against
+    what falls due — gaps, slipped dates, dates outside the contract.
+    kind: in_house | amc | oem.
+    """
+    __tablename__ = "agencies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    kind: Mapped[str] = mapped_column(String(16), default="amc")
+    contract_no: Mapped[str | None] = mapped_column(String(120))    # LOA / work order no.
+    valid_from: Mapped[date | None]
+    valid_to: Mapped[date | None]
+    # other spellings seen in schedules ("TVS AMC, M/s Voltara") — one per line or comma
+    aliases: Mapped[str | None] = mapped_column(Text)
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))   # None = every line
+    note: Mapped[str | None] = mapped_column(Text)
+
+    scopes: Mapped[list["AgencyScope"]] = relationship(
+        back_populates="agency", cascade="all, delete-orphan")
+
+
+class AgencyScope(Base):
+    """One coverage rule. Empty fields match anything; the rule with the most
+    fields set wins when two agencies match the same asset and cycle."""
+    __tablename__ = "agency_scopes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agency_id: Mapped[int] = mapped_column(ForeignKey("agencies.id"), index=True)
+    system: Mapped[str | None] = mapped_column(String(80))
+    depot: Mapped[str | None] = mapped_column(String(40))
+    asset_class_id: Mapped[int | None] = mapped_column(ForeignKey("asset_classes.id"))
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))   # a station
+    cycles: Mapped[str | None] = mapped_column(String(120))       # "Monthly,Quarterly"; None = all
+
+    agency: Mapped[Agency] = relationship(back_populates="scopes")
+
+
+class IoTDevice(Base):
+    """ampsTalk — a sensor or controller that reports straight to AMPS.
+
+    Each device is bound to one asset and holds its own token (stored only as a
+    sha256). `thresholds` is JSON: {"temp_c": {"max": 85}, "voltage_v":
+    {"min": 380, "max": 440}}; a reading outside a band files a failure on the
+    asset unless one is already open."""
+    __tablename__ = "iot_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40), default="sensor")   # sensor | relay | plc | meter
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    line_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
+    token_sha: Mapped[str] = mapped_column(String(64))
+    thresholds: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(default=True)
+    last_seen: Mapped[datetime | None]
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+    asset: Mapped["Asset"] = relationship()
+
+
+class IoTReading(Base):
+    """One value from one device. `breach` is the band it crossed (min/max), or
+    None; `entry_id` is the failure it filed, when it filed one."""
+    __tablename__ = "iot_readings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("iot_devices.id"), index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    metric: Mapped[str] = mapped_column(String(40))
+    value: Mapped[float]
+    unit: Mapped[str | None] = mapped_column(String(16))
+    ts: Mapped[datetime] = mapped_column(index=True)
+    received_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    breach: Mapped[str | None] = mapped_column(String(8))
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("log_entries.id"))
+
+    device: Mapped[IoTDevice] = relationship()
