@@ -52,6 +52,10 @@ class LogEntryIn(BaseModel):
     entered_by: str = ""                # ignored on authenticated deployments
     attended_by: str | None = None      # the crew that actually did the work
     consumables: str | None = None      # spares/materials consumed (free text)
+    action_taken: str | None = None     # the work done / remarks (old-sheet column)
+    # where the work was, as free text — for entries with no register asset
+    # (asset-linked entries show the asset's location unless this is given)
+    station: str | None = None
     # a filled structured checksheet: {template, name, results:[{label,status,reading}]}
     checksheet: dict | None = None
     asset_code: str | None = None
@@ -131,12 +135,16 @@ class EntryRef(BaseModel):
     text: str
     asset_code: str | None
     attended_by: str | None
+    entered_by: str | None = None       # who raised it (Issued By, on a job card)
     consumables: str | None
     station: str | None = None
     action_taken: str | None = None
     via_job_card: bool = False
     checksheet: dict | None = None
     type: str | None = None       # the response kind (acknowledgement/job_card/rectification)
+    # a rectification's closing remark — "Closed" or "Under observation"
+    # (the job-card sheet's Remarks column; "Pending" is simply an open job card)
+    subtype: str | None = None
     retracted: bool = False       # a withdrawn response, kept for the audit trail
     attachments: "list[AttachmentRef]" = []   # scans/photos on this response (e.g. a job card)
 
@@ -287,11 +295,11 @@ def _ref(x: LogEntry | None, attach: dict | None = None) -> "EntryRef | None":
         return None
     return EntryRef(id=x.id, log_date=x.log_date, at=x.at, fault_type=x.fault_type,
                     text=x.text, asset_code=x.asset.code if x.asset else None,
-                    attended_by=x.attended_by, consumables=x.consumables,
+                    attended_by=x.attended_by, entered_by=x.entered_by, consumables=x.consumables,
                     station=x.station or (x.asset.location.name if x.asset and x.asset.location else None),
                     action_taken=x.action_taken, via_job_card=bool(x.via_job_card),
                     checksheet=_load_checksheet(x.checksheet),
-                    type=x.type.value, retracted=bool(x.retracted),
+                    type=x.type.value, subtype=x.subtype, retracted=bool(x.retracted),
                     attachments=(attach or {}).get(x.id, []))
 
 
@@ -368,6 +376,7 @@ def _auto_failure_in(resp: LogEntryIn) -> LogEntryIn:
     return LogEntryIn(
         log_date=resp.log_date, time=resp.time, shift=resp.shift, type="failure",
         asset_code=resp.asset_code, system=resp.system, category=resp.category,
+        station=resp.station,
         fault_type=(resp.fault_type or "").strip() or None,
         attended_by=resp.attended_by,
         text=resp.text,
@@ -380,6 +389,45 @@ _AUTO_FAILURE_KINDS = (LogEntryType.JOB_CARD, LogEntryType.RECTIFICATION)
 
 @router.post("", response_model=LogEntryOut, status_code=201)
 def add_entry(entry: LogEntryIn, db: Session = Depends(get_db), user=Depends(current_writer)):
+    obj, rect = _add_one(db, entry, user)
+    db.commit()
+    db.refresh(obj)
+    return _to_out(obj, rect if rect else None)
+
+
+class BulkIn(BaseModel):
+    entries: list[LogEntryIn]
+
+
+class BulkResult(BaseModel):
+    created: int
+    failed: int
+    errors: list[str]
+
+
+@router.post("/bulk", response_model=BulkResult)
+def bulk_add(body: BulkIn, db: Session = Depends(get_db), user=Depends(current_writer)):
+    """Spreadsheet-style bulk entry: create many log rows in one request. Each row
+    is committed independently, so one bad row never discards the good ones — the
+    failures come back with their row number and reason."""
+    created, errors = 0, []
+    for i, e in enumerate(body.entries):
+        try:
+            _add_one(db, e, user)
+            db.commit()
+            created += 1
+        except HTTPException as ex:
+            db.rollback()
+            errors.append(f"row {i + 1}: {ex.detail}")
+        except Exception as ex:  # noqa: BLE001 — surface any per-row failure, keep going
+            db.rollback()
+            errors.append(f"row {i + 1}: {str(ex)[:140]}")
+    return BulkResult(created=created, failed=len(errors), errors=errors[:60])
+
+
+def _add_one(db: Session, entry: LogEntryIn, user):
+    """Create one entry (+ auto failure-link + inline rectification). Flushes but
+    does NOT commit — the caller commits (single) or commits per row (bulk)."""
     etype = LogEntryType(entry.type)
     # A job card or a rectification is always tracked against a failure. Filed
     # directly on an asset, it attaches to that asset's open failure; when none is
@@ -387,8 +435,21 @@ def add_entry(entry: LogEntryIn, db: Session = Depends(get_db), user=Depends(cur
     # neither ever floats free of a failure (invisible to the failure/job-card
     # boards). A rectification with no open failure thus files failure + fix together.
     link_failure = auto_failure = None
+    # An EDIT is a new entry correcting the old one. It must carry over what the
+    # edit form does not resend — the station, the work done, the job-card flag —
+    # and above all stay tied to the SAME failure: re-running the auto-link on an
+    # edited job card would raise a duplicate failure or hop to another one.
+    prev = db.get(LogEntry, entry.corrects_id) if entry.corrects_id is not None else None
+    if prev is not None:
+        keep = {k: getattr(prev, k) for k in ("station", "action_taken", "subtype")
+                if getattr(entry, k, None) in (None, "") and getattr(prev, k)}
+        entry = entry.model_copy(update=keep)
+        if prev.rectifies_id is not None and entry.rectifies_id is None:
+            link_failure = db.get(LogEntry, prev.rectifies_id)
     create_in = entry
-    if etype in _AUTO_FAILURE_KINDS and entry.asset_code:
+    if link_failure is not None:
+        create_in = entry.model_copy(update={"rectifies_id": None, "rectification": None})
+    elif etype in _AUTO_FAILURE_KINDS and entry.asset_code:
         asset = visible_asset(db, entry.asset_code, user)
         if entry.rectifies_id is not None:
             link_failure = db.get(LogEntry, entry.rectifies_id)
@@ -403,6 +464,8 @@ def add_entry(entry: LogEntryIn, db: Session = Depends(get_db), user=Depends(cur
         create_in = entry.model_copy(update={"rectifies_id": None, "rectification": None})
 
     obj = _create_entry(db, create_in, user)
+    if prev is not None and prev.via_job_card is not None:
+        obj.via_job_card = prev.via_job_card
     if link_failure is not None:
         obj.rectifies_id = link_failure.id
         db.flush()
@@ -426,9 +489,8 @@ def add_entry(entry: LogEntryIn, db: Session = Depends(get_db), user=Depends(cur
         rect = _create_entry(db, rect_in, user, rectifies=obj)
         if rect.at < obj.at:
             raise HTTPException(422, "rectification cannot precede the failure")
-    db.commit()
-    db.refresh(obj)
-    return _to_out(obj, rect if rect else None)
+    db.flush()
+    return obj, rect
 
 
 def _create_entry(db: Session, entry: LogEntryIn, user, rectifies: LogEntry | None = None) -> LogEntry:
@@ -463,13 +525,26 @@ def _create_entry(db: Session, entry: LogEntryIn, user, rectifies: LogEntry | No
         except ValueError:
             raise HTTPException(422, "time must be HH:MM")
     at = datetime.combine(entry.log_date, when) if when else datetime.combine(entry.log_date, datetime.min.time())
-    # Logged-in deployments: authorship comes from the session, never the form.
-    author = user.full_name if AUTH_ON else (entry.entered_by or "unknown")
+    # Authorship. On a logged-in deployment the SIGNED-IN user authors the entry;
+    # a deliberate override (e.g. a job card's "Issued by") is honoured, but the
+    # demo/default sentinel the form sends ("demo.visitor") must NEVER overwrite
+    # the real author — that regression mis-attributed every UI entry. On an open
+    # deployment the form supplies the name. The audit trail always records the
+    # REAL actor (user.username) separately, regardless of this field.
+    form_author = (entry.entered_by or "").strip()
+    if AUTH_ON:
+        author = form_author if (form_author and form_author != "demo.visitor") else user.full_name
+    else:
+        author = form_author or "unknown"
     # system + category: explicit choice wins; else inherit from the asset
     system = (entry.system or "").strip()[:80] or _system_of(asset)
     category = (entry.category or "").strip()[:80] or _category_of(asset)
-    # maintenance is a night-shift job — enforce it regardless of client
-    shift = ShiftCode.NIGHT if etype == LogEntryType.MAINTENANCE else ShiftCode(entry.shift)
+    # the shift is whatever the user records — maintenance is no longer forced to
+    # night (it happens across shifts). Bad code falls back to General.
+    try:
+        shift = ShiftCode(entry.shift)
+    except ValueError:
+        shift = ShiftCode.GENERAL
     # Recovery moment: failure rows only, and never before the start.
     ended_at = None
     if etype == LogEntryType.FAILURE and entry.end_date:
@@ -492,7 +567,9 @@ def _create_entry(db: Session, entry: LogEntryIn, user, rectifies: LogEntry | No
         entered_by=author,
         attended_by=((entry.attended_by or "").strip()[:200] or None),
         consumables=((entry.consumables or "").strip() or None),
+        action_taken=((entry.action_taken or "").strip()[:2000] or None),
         checksheet=_dump_checksheet(entry.checksheet),
+        station=((entry.station or "").strip()[:160] or None),
         asset=asset, corrects_id=entry.corrects_id,
         line_id=user.line_id,  # NULL = department-wide entry (HQ/admin)
     )
@@ -513,6 +590,7 @@ def list_entries(log_date: date | None = None, shift: str | None = None,
                  category: str | None = None, q: str | None = None,
                  date_from: date | None = None, date_to: date | None = None,
                  line: str | None = None, depot: str | None = None,
+                 system: str | None = None, location: str | None = None,
                  limit: int = 200, offset: int = 0, response: Response = None,
                  db: Session = Depends(get_db), user=Depends(optional_user)):
     """The day's log, a shift's log, or one asset's complete logged history.
@@ -523,10 +601,14 @@ def list_entries(log_date: date | None = None, shift: str | None = None,
     say "1-100 of 3,966" instead of silently showing a truncated page — a
     year of this book is thousands of entries."""
     # The bulk ledger is login-only; the QR walk-up (a single asset's log,
-    # scoped by asset_code) stays open. Without a scope, an anonymous request
-    # could pull the whole 18,000-row operational book — so require a session.
-    if asset_code is None and is_anonymous(user):
+    # scoped by asset_code) stays open. A single LINE's recent log is also open
+    # to anonymous readers (the public per-line dashboard shows it) but capped so
+    # it can never pull the whole 18,000-row operational book without a session.
+    anon = is_anonymous(user)
+    if anon and asset_code is None and not (line and line.strip()):
         raise HTTPException(401, "login required")
+    if anon:
+        limit = min(limit, 25)
     filters = []
     # An edit is a NEW entry that corrects an older one (append-only). The list
     # shows only the latest version of each chain — the entry it superseded is
@@ -562,6 +644,17 @@ def list_entries(log_date: date | None = None, shift: str | None = None,
         filters.append(LogEntry.type == LogEntryType(entry_type))
     if category:
         filters.append(LogEntry.category == category)
+    # system / location narrow by the linked asset's system and station — mirrors
+    # the register's System and Location filters
+    if system and system.strip():
+        filters.append(LogEntry.asset_id.in_(
+            select(Asset.id).where(Asset.system == system.strip())))
+    if location and location.strip():
+        loc = db.scalar(select(Location).where(
+            func.lower(Location.name) == location.strip().lower()))
+        if loc:
+            filters.append(LogEntry.asset_id.in_(
+                select(Asset.id).where(Asset.location_id == loc.id)))
     if q and q.strip():
         # free-text search across the record, crew, fault and system/class —
         # case-insensitive; matches the register's search box behaviour
@@ -642,6 +735,8 @@ class RectificationIn(BaseModel):
     consumables: str | None = None
     via_job_card: bool = False   # the fix was carried out by the agency under a job card
     checksheet: dict | None = None  # a structured checksheet for the fix / job card
+    # closing remark (job-card sheet "Remarks"): Closed | Under observation
+    remarks: str | None = None
 
 
 class ResolutionIn(BaseModel):
@@ -667,6 +762,16 @@ _RESP_PREFIX = {
 
 def _scope_ok(user, e: LogEntry) -> bool:
     return user.line_id is None or e.line_id in (user.line_id, None)
+
+
+_REMARKS = {"closed": "Closed", "under observation": "Under observation",
+            "under obsevation": "Under observation"}   # the sheet's own spelling
+
+
+def _remark(v: str | None) -> str | None:
+    """Normalise a closing remark; a fix with none given is simply Closed."""
+    v = (v or "").strip()
+    return _REMARKS.get(v.lower(), v[:40]) if v else "Closed"
 
 
 def _at_of(fail: LogEntry, r: "RectificationIn") -> datetime:
@@ -733,6 +838,8 @@ def set_resolution(failure_id: int, body: ResolutionIn,
             resp.consumables = (r.consumables or None) if is_rect else None
             resp.via_job_card = bool(r.via_job_card) if is_rect else None
             resp.checksheet = _dump_checksheet(r.checksheet)
+            if is_rect:
+                resp.subtype = _remark(r.remarks)
             resp.retracted = None   # editing an active response keeps it active
             for extra in existing[1:]:
                 extra.retracted = True   # older duplicates: retract, don't delete
@@ -745,6 +852,8 @@ def set_resolution(failure_id: int, body: ResolutionIn,
                 consumables=(r.consumables or None) if is_rect else None,
                 via_job_card=bool(r.via_job_card) if is_rect else None,
                 checksheet=_dump_checksheet(r.checksheet),
+                subtype=_remark(r.remarks) if is_rect else None,
+                station=fail.station,
                 rectifies_id=fail.id, asset_id=fail.asset_id, line_id=fail.line_id))
 
     # The three response logs are INDEPENDENT and coexist as history, with STATE
@@ -1039,6 +1148,15 @@ async def upload_attachment(entry_id: int, file: UploadFile,
         raise HTTPException(422, "empty file")
     if len(data) > ATTACH_MAX_BYTES:
         raise HTTPException(413, f"file too large ({len(data)//1024} KB) — compress or photograph the sheet instead")
+    return _store_attachment(db, entry_id, data, file.content_type,
+                             file.filename or f"checksheet.{ext}", user)
+
+
+def _store_attachment(db: Session, entry_id: int, data: bytes, mime: str,
+                      filename: str, user, commit: bool = True) -> AttachmentRef:
+    """Write validated bytes to the media disk and record the Attachment row.
+    Shared by the upload route and Snap & Report (one photo → several entries)."""
+    ext = ATTACH_MIME_EXT[mime]
     digest = hashlib.sha256(data).hexdigest()
     dup = db.scalar(select(Attachment).where(
         Attachment.entry_id == entry_id, Attachment.sha256 == digest,
@@ -1052,13 +1170,14 @@ async def upload_attachment(entry_id: int, file: UploadFile,
     with open(os.path.join(MEDIA_DIR, stored), "wb") as f:
         f.write(data)
     att = Attachment(
-        entry_id=entry_id, filename=(file.filename or f"checksheet.{ext}")[:200],
-        stored_name=stored, mime=file.content_type, size=len(data),
+        entry_id=entry_id, filename=filename[:200],
+        stored_name=stored, mime=mime, size=len(data),
         sha256=digest, uploaded_by=user.username)
     db.add(att); db.flush()
     audit(db, "attachment", att.id, "uploaded",
           detail=f"entry={entry_id} {att.filename} {att.size}B", actor=user.username)
-    db.commit(); db.refresh(att)
+    if commit:
+        db.commit(); db.refresh(att)
     return AttachmentRef(id=att.id, filename=att.filename, mime=att.mime,
                          size=att.size, uploaded_by=att.uploaded_by, uploaded_at=att.uploaded_at)
 
@@ -1158,7 +1277,10 @@ def _maint_subtype(type_text: str) -> str | None:
     t = (type_text or "").upper()
     if "HALF" in t: return "Half-Yearly"
     if "QUARTER" in t: return "Quarterly"
+    # 'MONTH' before 'WEEK' so a 'Weekly & Monthly' cell reads as the longer
+    # (monthly) cycle it fulfils; a plain 'Weekly' falls through to Weekly.
     if "MONTH" in t: return "Monthly"
+    if "WEEK" in t: return "Weekly"
     if "YEAR" in t: return "Yearly"
     if "MAINT" in t or "TESTING" in t: return "Special"
     return None
@@ -1325,7 +1447,7 @@ async def import_history(request: Request, line: str | None = None,
             attended = (get("attended_by") or "imported record")[:120]
             new = LogEntry(
                 at=start, log_date=start.date(),
-                shift=ShiftCode.NIGHT if etype == LogEntryType.MAINTENANCE else ShiftCode.GENERAL,
+                shift=ShiftCode.GENERAL,   # sheets carry no shift — don't assume night
                 type=etype,
                 subtype=_maint_subtype(get("type")) if etype == LogEntryType.MAINTENANCE else None,
                 system=system, category=category,

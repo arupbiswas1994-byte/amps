@@ -7,3 +7,15 @@ dist/
 .env
 *.local
 .DS_Store
+
+# Pilot register data (real asset ids / Drive ids) lives only on the office server, never in the public repo
+backend/app/data/
+
+# BigQuery export dumps (scripts/bq_export.py output), loaded by bigquery/load.sh, never committed
+bq_out/
+bq_out*.tgz
+pitch_out/
+
+# office-local overrides hold secrets — never commit
+deploy/compose.local.yaml
+

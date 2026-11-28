@@ -27,10 +27,15 @@ class AssetScheduleSummary(BaseModel):
     next_frequency: str | None
     next_due: date | None
     days_left: int | None
-    state: str              # ok | due_soon | overdue | long_overdue
+    state: str              # ok | due_soon | grace | overdue | long_overdue
     never_done: bool = False  # routine-overdue but never once maintained
     overdue_count: int      # routine (short-cycle) overdue only
     long_overdue_count: int = 0   # 5-Yearly overdue / never started
+    grace_count: int = 0          # lapsed ≤30d on a Monthly+ cycle — records awaited
+    last_done: date | None = None   # most recent maintenance across all cycles
+    cycles: dict[str, str] = {}     # per-cycle state, e.g. {Monthly: overdue, Yearly: ok}
+    cycle_due: dict[str, date | None] = {}    # per-cycle next due date (the overdue date when lapsed)
+    cycle_last: dict[str, date | None] = {}   # per-cycle last done
 
 
 @router.get("/schedule", response_model=list[AssetScheduleSummary])
@@ -77,9 +82,16 @@ def schedule_all(db: Session = Depends(get_db), user=Depends(optional_user)):
         freqs = plan_freqs.get(aid) or set(log_dates)
         if not freqs:
             continue
-        s = summarize_schedule(build_schedule(freqs, done))
+        sched_rows = build_schedule(freqs, done)
+        s = summarize_schedule(sched_rows)
         if s:
-            out.append(AssetScheduleSummary(asset_code=code_by[aid], line=line_by.get(aid), **s))
+            last_done = max((r["last_done"] for r in sched_rows if r["last_done"]), default=None)
+            cycles = {r["frequency"]: r["state"] for r in sched_rows}   # per-cycle state matrix
+            cycle_due = {r["frequency"]: r["next_due"] for r in sched_rows}
+            cycle_last = {r["frequency"]: r["last_done"] for r in sched_rows}
+            out.append(AssetScheduleSummary(asset_code=code_by[aid], line=line_by.get(aid),
+                                            last_done=last_done, cycles=cycles,
+                                            cycle_due=cycle_due, cycle_last=cycle_last, **s))
     scope = scope_location_ids(db, user)
     if scope is not None:
         codes = {a.code for a in db.scalars(

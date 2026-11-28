@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://amps.binihost.com/sitemap.xml

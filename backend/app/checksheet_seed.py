@@ -6,7 +6,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "33KV VCB",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — 33 KV SWITCHGEAR PANEL/VCB MAINTENANCE",
+  "title": "33 KV SWITCHGEAR PANEL/VCB MAINTENANCE",
   "items": [
    {
     "activity": "General visual check",
@@ -91,9 +91,9 @@ HT_CHECKSHEET_SEED = [
   ]
  },
  {
-  "label": "750VDC(HSCB)",
+  "label": "DC BREAKER",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — 750VDC SWITCHGEAR (HSCB)  MAINTENANCE",
+  "title": "DC SWITCHGEAR  MAINTENANCE",
   "items": [
    {
     "activity": "Visual Check for any loose components",
@@ -124,7 +124,7 @@ HT_CHECKSHEET_SEED = [
     "prescribed": ""
    },
    {
-    "activity": "Check/Measure clearances in HSCB",
+    "activity": "Check/Measure clearances in DC breaker",
     "prescribed": ""
    },
    {
@@ -136,7 +136,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "SCD",
   "grp": "HT",
-  "title": "METRO RAILWAY, KOLKATA — SCD  MAINTENANCE",
+  "title": "SCD  MAINTENANCE",
   "items": [
    {
     "activity": "Panel inspection Schedule",
@@ -179,10 +179,10 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "TRANSFORMER",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — AUXILIARY/TRACTION TRANSFORMER  MAINTENANCE",
+  "title": "AUXILIARY/RECTIFIER TRANSFORMER  MAINTENANCE",
   "items": [
    {
-    "activity": "TRACTION/AUXILIARY TRANSFORMER",
+    "activity": "RECTIFIER/AUXILIARY TRANSFORMER",
     "prescribed": ""
    },
    {
@@ -230,7 +230,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "RECTIFIER",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — RECTIFIER MAINTENANCE",
+  "title": "RECTIFIER MAINTENANCE",
   "items": [
    {
     "activity": "Rectifier",
@@ -253,7 +253,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "(IBL&IL) STRINGER SYSTEM",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — CHECKLIST OF STRINGER SYSTEM(IBL) MAINTENANCE & LOAD BREAK SWITCH (IL)",
+  "title": "CHECKLIST OF STRINGER SYSTEM(IBL) MAINTENANCE & LOAD BREAK SWITCH (IL)",
   "items": [
    {
     "activity": "STRINGER SYSTEM(IBL)",
@@ -316,7 +316,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "DISCONNECTOR(IM/IH/ND)",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — DISCONNECTOR MAINTENANCE",
+  "title": "DISCONNECTOR MAINTENANCE",
   "items": [
    {
     "activity": "Visually check the condition of the operated mechanism, the operating linkage and the DISCONNECTOR.",
@@ -355,7 +355,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "DCDB",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — DCDB MAINTENANCE",
+  "title": "DCDB MAINTENANCE",
   "items": [
    {
     "activity": "Make a general visual inspection Check",
@@ -378,7 +378,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "RTU",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — RTU MAINTENANCE",
+  "title": "RTU MAINTENANCE",
   "items": [
    {
     "activity": "Visually check panel for any heat traces or any other abnormality.",
@@ -405,7 +405,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "ETS & BLS",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — ETS & BLS MAINTENANCE",
+  "title": "ETS & BLS MAINTENANCE",
   "items": [
    {
     "activity": "Visually check box for any heat traces or any other abnormality.",
@@ -426,12 +426,12 @@ HT_CHECKSHEET_SEED = [
   ]
  },
  {
-  "label": "THIRD RAILSYSTEM",
+  "label": "DC DISTRIBUTION SYSTEM",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — THIRD RAIL MAINTENANCE",
+  "title": "DC CONDUCTOR BAR MAINTENANCE",
   "items": [
    {
-    "activity": "Third Rail",
+    "activity": "Conductor Bar",
     "prescribed": ""
    },
    {
@@ -507,11 +507,11 @@ HT_CHECKSHEET_SEED = [
     "prescribed": ""
    },
    {
-    "activity": "Check tightness of the incoming and outgoing 750 VDC Power cables connection.",
+    "activity": "Check tightness of the incoming and outgoing DC Power cables connection.",
     "prescribed": ""
    },
    {
-    "activity": "Third Rail GRP Support/Insulator",
+    "activity": "Conductor Bar GRP Support/Insulator",
     "prescribed": ""
    },
    {
@@ -531,7 +531,7 @@ HT_CHECKSHEET_SEED = [
     "prescribed": ""
    },
    {
-    "activity": "Third Rail Cover",
+    "activity": "Conductor Bar Cover",
     "prescribed": ""
    },
    {
@@ -567,7 +567,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "BUSDUCT",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — BUSDUCT MAINTENANCE",
+  "title": "BUSDUCT MAINTENANCE",
   "items": [
    {
     "activity": "BUSDUCT",
@@ -598,10 +598,10 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "CABLE-No more as per OEM",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — 33KV & 750VDC CABLE MAINTENANCE",
+  "title": "33KV & DC CABLE MAINTENANCE",
   "items": [
    {
-    "activity": "Visual Inspection for any abnormalities/ damages of 33kV cable along the route in TSS/ASS and on viaduct.",
+    "activity": "Visual Inspection for any abnormalities/ damages of 33kV cable along the route in substations and on cable trays.",
     "prescribed": ""
    },
    {
@@ -609,19 +609,19 @@ HT_CHECKSHEET_SEED = [
     "prescribed": ""
    },
    {
-    "activity": "Visual Inspection for any abnormalities/ damages of DC Positive cable along the route in TSS/ASS and on viaduct & Depot",
+    "activity": "Visual Inspection for any abnormalities/ damages of DC Positive cable along the route in substations and on cable trays & Depot",
     "prescribed": ""
    },
    {
-    "activity": "Visual Inspection for any abnormalities/ damages of DC Negative cable along the route in TSS/ASS and on viaduct & Depot",
+    "activity": "Visual Inspection for any abnormalities/ damages of DC Negative cable along the route in substations and on cable trays & Depot",
     "prescribed": ""
    },
    {
-    "activity": "Negative cable connection tightness check at running rail",
+    "activity": "Negative cable connection tightness check at return busbar",
     "prescribed": ""
    },
    {
-    "activity": "Visual Inspection for any abnormalities/ damages of Cable Sealant at Entry & Exit of TSS/ASS/RSS.",
+    "activity": "Visual Inspection for any abnormalities/ damages of Cable Sealant at Entry & Exit of substations.",
     "prescribed": ""
    },
    {
@@ -637,7 +637,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "FOOT PATROLLING",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — FOOT PATROLLING",
+  "title": "FOOT PATROLLING",
   "items": [
    {
     "activity": "Visual inspection for any damage and abnomality",
@@ -672,7 +672,7 @@ HT_CHECKSHEET_SEED = [
     "prescribed": ""
    },
    {
-    "activity": "Check tightness Marking of the incoming and outgoing 750 VDC Power cables connection.",
+    "activity": "Check tightness Marking of the incoming and outgoing DC Power cables connection.",
     "prescribed": ""
    },
    {
@@ -712,7 +712,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "BUS RAISER/HBPT",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — BUS RAISER/HBPT PANEL MAINTENANCE",
+  "title": "BUS RAISER/HBPT PANEL MAINTENANCE",
   "items": [
    {
     "activity": "General visual check",
@@ -759,7 +759,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "BET",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — BET MAINTENANCE",
+  "title": "BET MAINTENANCE",
   "items": [
    {
     "activity": "General visual check",
@@ -794,7 +794,7 @@ HT_CHECKSHEET_SEED = [
  {
   "label": "DG 250KVA",
   "grp": "HT",
-  "title": "METRO RAILWAY,KOLKATA — DG 250KVA MAINTENANCE",
+  "title": "DG 250KVA MAINTENANCE",
   "items": [
    {
     "activity": "LUBRICATION SYSTEM",

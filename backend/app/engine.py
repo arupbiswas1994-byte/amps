@@ -52,9 +52,16 @@ def priority_score(criticality, overdue):
 # Display label → interval in days, shortest first. A longer interval is the
 # more comprehensive service, and it *covers* every shorter cycle under it.
 SCHEDULE_FREQ = {
-    "Monthly": 30, "Quarterly": 91, "Half-Yearly": 182, "Yearly": 365, "5-Yearly": 1825,
+    "Weekly": 7, "Monthly": 30, "Quarterly": 91, "Half-Yearly": 182, "Yearly": 365, "5-Yearly": 1825,
 }
 DUE_SOON_DAYS = 30   # a next-due within this window is "due soon", not yet overdue
+# Records-awaited grace: maintenance done by outside agencies reaches the depot
+# (and gets checked for compliance) up to a month after the work. A Monthly-or-
+# longer cycle that lapsed within GRACE_DAYS is shown as 'grace' ("records
+# awaited") — not overdue; compliance counts it like due-soon (Arup/PS 09-26).
+# Weekly stays strict (30 days would hide four missed weeklies).
+GRACE_DAYS = 30
+GRACE_MIN_CYCLE = SCHEDULE_FREQ["Monthly"]
 
 
 def build_schedule(freqs, done, today=None):
@@ -84,7 +91,10 @@ def build_schedule(freqs, done, today=None):
             continue
         due = done[src] + timedelta(days=days)
         left = (due - today).days
-        state = "overdue" if left < 0 else "due_soon" if left <= DUE_SOON_DAYS else "ok"
+        if left < 0:
+            state = "grace" if days >= GRACE_MIN_CYCLE and -left <= GRACE_DAYS else "overdue"
+        else:
+            state = "due_soon" if left <= DUE_SOON_DAYS else "ok"
         rows.append({"frequency": f, "last_done": done[src], "via": src if src != f else None,
                      "next_due": due, "days_left": left, "state": state})
     return rows
@@ -110,15 +120,22 @@ def summarize_schedule(rows):
     overdue = [r for r in outstanding if not _is_long(r)]       # routine overdue (the headline)
     long_overdue = [r for r in outstanding if _is_long(r)]      # 5-Yearly overdue / never started
     due_soon = [r for r in rows if r["state"] == "due_soon"]
+    grace = [r for r in rows if r["state"] == "grace"]
     dated = [r for r in rows if r["next_due"] is not None]
     nxt = min(dated, key=lambda r: r["next_due"]) if dated else None
-    # routine overdue dominates; then due-soon; then long-cycle backlog; then ok
-    state = ("overdue" if overdue else "due_soon" if due_soon
+    # routine overdue dominates; then records-awaited; then due-soon; then
+    # long-cycle backlog; then ok
+    state = ("overdue" if overdue else "grace" if grace else "due_soon" if due_soon
              else "long_overdue" if long_overdue else "ok")
     # "never done": the asset is routine-overdue AND no routine cycle was ever
-    # performed (every outstanding routine row is 'never') — a fresh asset with no
-    # maintenance history at all, distinct from one that lapsed after being done.
-    never_done = bool(overdue) and all(r["state"] == "never" for r in overdue)
+    # performed — a fresh asset with no maintenance history at all, distinct from
+    # one that lapsed after being done. Must look at EVERY routine row, not just
+    # the outstanding ones: a pump with Quarterly recorded but Yearly still blank
+    # has a routine PM on record (Quarterly='ok'), so it is NOT awaiting its first
+    # service — it is merely overdue on the Yearly. Checking only `overdue` (which
+    # excludes the done 'ok' rows) wrongly flagged every such pump as never-done.
+    routine = [r for r in rows if not _is_long(r)]
+    never_done = bool(overdue) and all(r["state"] == "never" for r in routine)
     return {
         "next_frequency": nxt["frequency"] if nxt else (
             overdue[0]["frequency"] if overdue else long_overdue[0]["frequency"] if long_overdue else None),
@@ -128,6 +145,7 @@ def summarize_schedule(rows):
         "never_done": never_done,
         "overdue_count": len(overdue),
         "long_overdue_count": len(long_overdue),
+        "grace_count": len(grace),
     }
 
 
